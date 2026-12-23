@@ -4,11 +4,12 @@ import wave
 
 import assemblyai as aai
 from elevenlabs.client import ElevenLabs
-from fastapi import APIRouter, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from app.core.config import get_settings
+from app.core.rate_limit import rate_limit
 
 router = APIRouter(prefix="/audio", tags=["audio"])
 
@@ -34,7 +35,7 @@ class SynthesizeRequest(BaseModel):
     lang: str = "es"
 
 
-@router.post("/transcribe")
+@router.post("/transcribe", dependencies=[Depends(rate_limit)])
 async def transcribe(file: UploadFile) -> dict[str, str]:
     settings = get_settings()
     if not settings.external_providers_enabled:
@@ -59,7 +60,7 @@ async def transcribe(file: UploadFile) -> dict[str, str]:
     return {"text": text}
 
 
-@router.post("/synthesize")
+@router.post("/synthesize", dependencies=[Depends(rate_limit)])
 async def synthesize(body: SynthesizeRequest) -> StreamingResponse:
     settings = get_settings()
     if not settings.external_providers_enabled:

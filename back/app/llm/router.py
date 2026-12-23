@@ -1,6 +1,7 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.config import get_settings
+from app.core.rate_limit import rate_limit
 from app.llm.schemas import ChatRequest, ChatResponse
 from app.llm.service import get_ai_response
 
@@ -20,7 +21,7 @@ _DEMO_ANSWERS = {
 }
 
 
-@router.post("/chat", response_model=ChatResponse)
+@router.post("/chat", response_model=ChatResponse, dependencies=[Depends(rate_limit)])
 async def chat(request: ChatRequest) -> ChatResponse:
     settings = get_settings()
     if not settings.external_providers_enabled:
