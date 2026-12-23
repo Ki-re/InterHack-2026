@@ -6,10 +6,26 @@ from app.llm.service import get_ai_response
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 
+_DEMO_ANSWERS = {
+    "es": (
+        "Esta es una respuesta de demostración, no generada por IA.\n\n"
+        "Para {client}, revisa el historial de pedidos, contacta con la clínica "
+        "y registra el resultado de la gestión."
+    ),
+    "ca": (
+        "Aquesta és una resposta de demostració, no generada per IA.\n\n"
+        "Per a {client}, revisa l'historial de comandes, contacta amb la clínica "
+        "i registra el resultat de la gestió."
+    ),
+}
+
 
 @router.post("/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest) -> ChatResponse:
     settings = get_settings()
+    if not settings.external_providers_enabled:
+        answer = _DEMO_ANSWERS.get(request.lang, _DEMO_ANSWERS["es"])
+        return ChatResponse(response=answer.format(client=request.alert.clientName))
     if not settings.gemini_api_key:
         raise HTTPException(
             status_code=503,

@@ -1,5 +1,6 @@
 import asyncio
 import io
+import wave
 
 import assemblyai as aai
 from elevenlabs.client import ElevenLabs
@@ -14,6 +15,20 @@ router = APIRouter(prefix="/audio", tags=["audio"])
 ELEVENLABS_MODEL = "eleven_multilingual_v2"
 
 
+DEMO_TRANSCRIPT = "Transcripción de demostración: el audio no se ha procesado."
+
+
+def _silent_wav() -> bytes:
+    """Half a second of silence: a playable stand-in for TTS in demo mode."""
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(8000)
+        wav.writeframes(bytes(8000))
+    return buffer.getvalue()
+
+
 class SynthesizeRequest(BaseModel):
     text: str
     lang: str = "es"
@@ -22,6 +37,8 @@ class SynthesizeRequest(BaseModel):
 @router.post("/transcribe")
 async def transcribe(file: UploadFile) -> dict[str, str]:
     settings = get_settings()
+    if not settings.external_providers_enabled:
+        return {"text": DEMO_TRANSCRIPT}
     if not settings.assemblyai_api_key:
         raise HTTPException(status_code=503, detail="STT not configured")
 
@@ -45,6 +62,13 @@ async def transcribe(file: UploadFile) -> dict[str, str]:
 @router.post("/synthesize")
 async def synthesize(body: SynthesizeRequest) -> StreamingResponse:
     settings = get_settings()
+    if not settings.external_providers_enabled:
+        audio_bytes = _silent_wav()
+        return StreamingResponse(
+            iter([audio_bytes]),
+            media_type="audio/wav",
+            headers={"Content-Length": str(len(audio_bytes))},
+        )
     if not settings.eleven_labs_api_key:
         raise HTTPException(status_code=503, detail="TTS not configured")
 

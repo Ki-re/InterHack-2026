@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     eleven_labs_voice_id_es: str = "RwzBDEn5f6FIgpAjH9YN"
     eleven_labs_voice_id_ca: str = "RwzBDEn5f6FIgpAjH9YN"
     assemblyai_api_key: str = ""
+    # False = AI chat / voice endpoints return canned demo responses, no paid calls.
+    external_providers_enabled: bool = False
 
     model_config = SettingsConfigDict(
         env_file=".env",

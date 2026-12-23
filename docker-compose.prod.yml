@@ -41,6 +41,7 @@ services:
       ELEVEN_LABS_VOICE_ID_CA: ${ELEVEN_LABS_VOICE_ID_CA}
       GROQ_API_KEY: ${GROQ_API_KEY}
       ASSEMBLYAI_API_KEY: ${ASSEMBLYAI_API_KEY}
+      EXTERNAL_PROVIDERS_ENABLED: ${EXTERNAL_PROVIDERS_ENABLED:-false}
     volumes:
       - db_data:/app/db
       - ./IA:/app/ia_data:ro
