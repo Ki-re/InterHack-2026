@@ -72,11 +72,13 @@
 - `GEMINI_API_KEY` is loaded from `.env` file at the project root via `docker-compose.yml` env_file directive (not hardcoded).
 - Project documentation updated: root `README.md` now presents KeepInibsa for INIBSA / InterHack-2026 with badges, favicon, challenge summary, model/architecture overview, technologies, setup, endpoints, future work, and contributor roles. Added `DEVPOST.md` with a Devpost-style public submission narrative and integrations summary.
 
+- Security hardening: `EXTERNAL_PROVIDERS_ENABLED` (default `false`) gates `/ai/chat`, `/audio/synthesize`, `/audio/transcribe` behind canned demo responses; those three are rate limited per IP; CORS narrowed; weak `JWT_SECRET_KEY` logs a warning. Tests: `back/tests/test_hardening.py`.
+
 ## Broken / Incomplete
 - Host `front/npm run typecheck` cannot find `tsc` if not in path; Docker typecheck or local `npm run typecheck` (if tsc installed) works.
-- No automated backend test suite yet.
+- Backend tests cover only the hardening paths (`cd back && python -m pytest tests`; needs `pytest` and `httpx`).
 - **Interactions and dismiss state now persisted in DB** via `interactions_json`/`events_json` columns (migration 0008) and seeded by `scripts/seed_demo.py`. Previously reset on page refresh — now fully loaded from API.
-- No password reset, email verification, refresh tokens, roles, or rate limiting.
+- No password reset, email verification, refresh tokens or roles. Rate limiting only on AI/voice endpoints.
 
 ## Current Sprint Goal
 - DB integration complete: 600 real alerts from ML pipeline load automatically via Alembic migration 0005 on `docker compose up`.

@@ -33,6 +33,11 @@
 - INIBSA frontend MVP temporarily uses mocked localStorage auth with role selection (`sales_delegate`, `regional_manager`) and does not call backend auth endpoints.
 - Public demo mode is always enabled for the hackathon demo. User-facing actions can update the frontend state but must not persist DB mutations from the demo UI.
 
+## Public deployment
+- Endpoints stay unauthenticated (frontend auth is mocked). Paid providers are off unless `EXTERNAL_PROVIDERS_ENABLED=true`.
+- Rate limit is in-process and stdlib only, keyed on the last `X-Forwarded-For` entry (set by nginx).
+- A weak JWT secret only warns: there is no production environment flag, and refusing to boot could take the demo down.
+
 ## INIBSA MVP
 - Public `/` is a project landing page; the role login lives at `/login`.
 - The landing page is intentionally scroll-less for hackathon/demo presentation, using a dense three-column executive overview instead of stacked marketing sections.

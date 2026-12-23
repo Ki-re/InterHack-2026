@@ -11,6 +11,12 @@
 - No password reset or email verification.
 - No refresh token or role/permission model.
 
+## Security (open)
+- `PATCH /notifications/*` and `/auth/register` are unauthenticated and not rate limited.
+- `/docs` and `/openapi.json` are public.
+- `/ai/chat` `502` returns the raw provider error; chat and TTS text have no length cap (matters when providers are enabled).
+- INIBSA-provided sales data is tracked in the repo (`IA/Datasets.xlsx`, `IA/dataset.csv`, `IA/predicciones.csv`).
+
 ## Technical Debt
 - JWT secret defaults to development value unless overridden in `.env`.
 - Current INIBSA frontend auth is mocked in `localStorage`; replace with backend auth before production use.

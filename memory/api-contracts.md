@@ -31,6 +31,18 @@
   - `401` for invalid email or password.
   - `422` for validation errors.
 
+## Demo mode and rate limit (AI/voice)
+- `EXTERNAL_PROVIDERS_ENABLED=false` (default): no provider calls, same response schemas. Chat returns a canned `es`/`ca` answer; transcribe returns a canned `{ text }`; synthesize returns a silent `audio/wav`.
+- `429` with `Retry-After` above 20 requests per 60s per IP, shared by the three endpoints, per worker process.
+
+## `POST /audio/synthesize`
+- Auth: none. Request JSON `{ text: string, lang?: string }`. Response `200` audio (`audio/mpeg` when providers are enabled).
+- Errors: `503` if providers are enabled and `ELEVEN_LABS_API_KEY` is missing.
+
+## `POST /audio/transcribe`
+- Auth: none. Multipart `file`. Response `200` `{ text: string }`.
+- Errors: `503` if providers are enabled and `ASSEMBLYAI_API_KEY` is missing.
+
 ## `POST /ai/chat`
 - Auth: none (API key is server-side only).
 - Request JSON:
@@ -38,7 +50,7 @@
   - `history: ChatMessage[]` — `[{ role: "user"|"assistant", content: string }, ...]` (full prior conversation)
   - `question: string` — the new user message
 - Response `200`: `{ response: string }`
-- Errors:
+- Errors (providers enabled):
   - `503` if `GEMINI_API_KEY` is not configured.
   - `502` if the Gemini API call fails.
 
