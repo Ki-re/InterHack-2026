@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 
@@ -29,8 +30,21 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     scheduler.shutdown(wait=False)
 
 
+# Placeholders published in this repo; "" is what compose passes when the var is unset.
+_WEAK_JWT_SECRETS = {
+    "",
+    "change-me-in-development",
+    "cambia-esto-por-un-secreto-largo-y-aleatorio",
+}
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
+    if settings.jwt_secret_key in _WEAK_JWT_SECRETS:
+        logging.getLogger(__name__).warning(
+            "INSECURE JWT_SECRET_KEY (empty or public placeholder): tokens can be forged. "
+            "Set a long random value."
+        )
     app = FastAPI(title=settings.app_name, lifespan=lifespan)
 
     app.add_middleware(
