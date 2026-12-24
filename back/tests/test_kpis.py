@@ -54,6 +54,9 @@ def test_calculate_kpis(case):
 
     assert {key: kpis[key] for key in case["expected"]} == case["expected"]
     assert kpis["totalAlerts"] == case["total"]
+    assert kpis["attendedAlerts"] == case["attended"]
+    assert kpis["dismissedAlerts"] == case["dismissed"]
+    assert kpis["pendingAlerts"] == case["total"] - case["attended"] - case["dismissed"]
     assert kpis["highRiskBacklog"] == case["high"]
     assert kpis["overdueFollowups"] == case["overdue"]
     assert kpis["averageResponseHours"] == case["responseHours"]
