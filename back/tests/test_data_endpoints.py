@@ -1,7 +1,13 @@
 """Pins the shape and filters of the data endpoints the front end reads."""
 
+import asyncio
 from types import SimpleNamespace
 
+from sqlalchemy import update
+
+from app.db import get_session
+from app.main import app
+from app.models.regional_dashboard import RegionalAlert
 from app.services.regional_dashboard import _reference_date
 
 AGENT_KEYS = {"id", "name", "email", "zone", "managerId"}
@@ -95,6 +101,34 @@ def test_regional_dashboard(db_client):
     assert body["kpis"]["totalAlerts"] == 6
     assert {client["id"]: client["codCcaa"] for client in clients} == {1: "09", 2: None, 3: "10"}
     assert body["referenceDate"] is None  # no seeded alert has a context
+
+
+def test_regional_dashboard_carries_the_dates(db_client):
+    async def add_dates():
+        async for session in app.dependency_overrides[get_session]():
+            await session.execute(
+                update(RegionalAlert).where(RegionalAlert.id == 1).values(
+                    last_order_date="2025-11-14",
+                    predicted_next_purchase="2025-12-17",
+                    alert_context_json='{"inference_reference_date": "2025-12-29"}',
+                )
+            )
+            await session.commit()
+
+    asyncio.run(add_dates())
+    body = get(db_client, "/regional-dashboard")
+    alert = next(
+        alert
+        for region in body["regions"]
+        for manager in region["managers"]
+        for agent in manager["agents"]
+        for client in agent["clients"]
+        for alert in client["alerts"]
+        if alert["id"] == 1
+    )
+    assert alert["lastOrderDate"] == "2025-11-14"
+    assert alert["predictedNextPurchase"] == "2025-12-17"
+    assert body["referenceDate"] == "2025-12-29"
 
 
 def test_reference_date_is_the_latest_valid_one():
