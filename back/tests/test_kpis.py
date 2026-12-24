@@ -20,6 +20,8 @@ def build_alerts(case):
     """The first `high` pending alerts are high risk, the first `overdue` are past due.
 
     Closed alerts are high risk and past due, so that counting one of them shows.
+    Response times are spread in +1h and -1h pairs (an odd last one gets 0): their mean is
+    `responseHours`, their maximum and their first value are not.
     """
     pending = case["total"] - case["attended"] - case["dismissed"]
     assert 0 <= case["high"] <= pending and 0 <= case["overdue"] <= pending
@@ -39,11 +41,14 @@ def build_alerts(case):
                 risk_level="high",
                 created_at=CREATED,
                 due_at=PAST,
-                attended_at=CREATED + timedelta(hours=case["responseHours"])
+                attended_at=CREATED
+                + timedelta(
+                    hours=case["responseHours"] + (0 if i == count - 1 and count % 2 else (-1) ** i)
+                )
                 if status == "attended"
                 else None,
             )
-            for _ in range(count)
+            for i in range(count)
         ]
     return alerts
 

@@ -26,5 +26,19 @@
   {"total": 16, "attended": 12, "dismissed": 2, "high": 2, "overdue": 1, "responseHours": 60,
    "expected": {"attendedRate": 75, "dismissalRate": 12, "executionScore": 62, "status": "warning"}},
   {"total": 10, "attended": 4, "dismissed": 0, "high": 6, "overdue": 6, "responseHours": 5,
-   "expected": {"attendedRate": 40, "dismissalRate": 0, "executionScore": 7, "status": "critical"}}
+   "expected": {"attendedRate": 40, "dismissalRate": 0, "executionScore": 7, "status": "critical"}},
+  {"total": 12, "attended": 9, "dismissed": 0, "high": 0, "overdue": 1, "responseHours": 5,
+   "expected": {"attendedRate": 75, "dismissalRate": 0, "executionScore": 73, "status": "warning"}},
+  {"total": 10, "attended": 7, "dismissed": 0, "high": 1, "overdue": 0, "responseHours": 5,
+   "expected": {"attendedRate": 70, "dismissalRate": 0, "executionScore": 68, "status": "warning"}},
+  {"total": 10, "attended": 7, "dismissed": 0, "high": 3, "overdue": 0, "responseHours": 5,
+   "expected": {"attendedRate": 70, "dismissalRate": 0, "executionScore": 62, "status": "warning"}},
+  {"total": 4, "attended": 4, "dismissed": 0, "high": 0, "overdue": 0, "responseHours": 33,
+   "expected": {"attendedRate": 100, "dismissalRate": 0, "executionScore": 100, "status": "good"}},
+  {"total": 4, "attended": 3, "dismissed": 0, "high": 0, "overdue": 0, "responseHours": 45,
+   "expected": {"attendedRate": 75, "dismissalRate": 0, "executionScore": 73, "status": "warning"}},
+  {"total": 3, "attended": 2, "dismissed": 0, "high": 0, "overdue": 0, "responseHours": 35,
+   "expected": {"attendedRate": 67, "dismissalRate": 0, "executionScore": 66, "status": "warning"}},
+  {"total": 3, "attended": 1, "dismissed": 2, "high": 0, "overdue": 0, "responseHours": 5,
+   "expected": {"attendedRate": 33, "dismissalRate": 67, "executionScore": 16, "status": "critical"}}
 ]
