@@ -123,6 +123,12 @@ def test_valid_token_reaches_the_providers(db_client, env, calls):
     assert calls == ["chat", "synthesize", "transcribe"]
 
 
+def test_flag_off_beats_a_valid_token(db_client, env, calls):
+    token = token_for(db_client, env)
+    env(EXTERNAL_PROVIDERS_ENABLED="false")
+    assert_demo(db_client, bearer(token), calls)
+
+
 @pytest.mark.parametrize("secret", [*sorted(_WEAK_JWT_SECRETS), "s" * 31])
 def test_weak_secret_keeps_providers_off(db_client, env, calls, secret):
     env(JWT_SECRET_KEY=secret)
