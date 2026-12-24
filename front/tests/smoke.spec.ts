@@ -2,9 +2,12 @@ import { expect, test } from "@playwright/test";
 
 import { cn } from "@/lib/utils";
 
-test("the production build opens the landing page without errors", async ({ page }) => {
+test("the production build opens the landing page without errors", async ({ page, baseURL }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
+
+  // Tests never leave this machine: the landing page loads pictures from GitHub.
+  await page.route((url) => url.origin !== new URL(baseURL!).origin, (route) => route.abort());
 
   await page.goto("/");
 
