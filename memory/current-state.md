@@ -73,7 +73,7 @@
 - Project documentation updated: root `README.md` now presents KeepInibsa for INIBSA / InterHack-2026 with badges, favicon, challenge summary, model/architecture overview, technologies, setup, endpoints, future work, and contributor roles. Added `DEVPOST.md` with a Devpost-style public submission narrative and integrations summary.
 
 - Security hardening: `EXTERNAL_PROVIDERS_ENABLED` (default `false`) gates `/ai/chat`, `/audio/synthesize`, `/audio/transcribe` behind canned demo responses; those three are rate limited per IP; CORS narrowed; weak `JWT_SECRET_KEY` logs a warning. Tests: `back/tests/test_hardening.py`.
-- Frontend tests: `npm test` (Playwright, bundled headless shell, production build previewed on 4411); `.github/workflows/checks.yml` runs front and backend checks on pull requests. The smoke test blocks requests to other origins.
+- Frontend tests: `npm test` (Playwright, bundled headless shell, production build previewed on 4411); `.github/workflows/checks.yml` runs front and backend checks on pull requests. `tests/support/api.ts` mocks `/api` with invented rows and aborts requests to other origins (every browser test uses it); `tests/signed-in.spec.ts` pins signed-in behaviour and drives the screens only through `tests/support/flows.ts`.
 
 ## Broken / Incomplete
 - Host `front/npm run typecheck` cannot find `tsc` if not in path; Docker typecheck or local `npm run typecheck` (if tsc installed) works.

@@ -1,0 +1,165 @@
+// Pins what a signed-in session does today. The assertions stay; only support/flows.ts follows the screens.
+import { expect, test } from "@playwright/test";
+
+import { alertRows, mockApi } from "./support/api";
+import {
+  SESSION_KEY,
+  alertEntry,
+  askAi,
+  chooseLanguage,
+  dismiss,
+  loginError,
+  markAllNoticesRead,
+  markNoticeRead,
+  openAlert,
+  openNotices,
+  seedSession,
+  showExplanation,
+  signIn,
+  signInWithEmptyPassword,
+  signOut,
+  submitAction,
+  unreadCount,
+} from "./support/flows";
+
+const [first, second] = alertRows[1];
+
+const allowed = /^GET \/(agents|alerts\?agent_id=\d+|notifications\?agent_id=\d+|regional-dashboard)$/;
+
+const storedSession = (key: string) => localStorage.getItem(key);
+
+test("login with an empty field shows the error", async ({ page, baseURL }) => {
+  await mockApi(page, baseURL!);
+  await signInWithEmptyPassword(page);
+
+  await expect(loginError(page)).toBeVisible();
+  await expect(page).toHaveURL(/\/login$/);
+  expect(await page.evaluate(storedSession, SESSION_KEY)).toBeNull();
+});
+
+test("a delegate signs in to /dashboard and the session survives a reload", async ({ page, baseURL }) => {
+  await mockApi(page, baseURL!);
+  await signIn(page, "sales_delegate");
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  await page.reload();
+  await expect(alertEntry(page, first.clientName)).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test("a regional manager signs in to /regional-dashboard and only reads it", async ({ page, baseURL }) => {
+  const api = await mockApi(page, baseURL!);
+  await signIn(page, "regional_manager");
+  await expect(page).toHaveURL(/\/regional-dashboard$/);
+  await expect.poll(() => api.requests.length).toBeGreaterThan(0);
+  await page.waitForLoadState("networkidle");
+
+  expect(api.requests.map((r) => `${r.method} ${r.path}`)).toEqual(["GET /regional-dashboard"]);
+  expect(api.outside).toEqual([]);
+});
+
+test("a session stored by today's app opens the dashboard", async ({ page, baseURL }) => {
+  await mockApi(page, baseURL!);
+  await seedSession(page, "sales_delegate");
+  await page.goto("/dashboard");
+
+  await expect(alertEntry(page, first.clientName)).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test("without a session /dashboard is left", async ({ page, baseURL }) => {
+  const api = await mockApi(page, baseURL!);
+  await page.goto("/dashboard");
+
+  await expect(page).not.toHaveURL(/\/dashboard/);
+  expect(api.requests).toEqual([]);
+});
+
+test("working on alerts and notices only sends the GET requests", async ({ page, baseURL }) => {
+  const api = await mockApi(page, baseURL!);
+  await seedSession(page, "sales_delegate");
+  await page.goto("/dashboard");
+
+  await openAlert(page, first.clientName);
+  await expect(await showExplanation(page)).toContainText(first.explanation);
+
+  await submitAction(page, first.clientName);
+  await expect(alertEntry(page, first.clientName)).toHaveCount(0);
+
+  await dismiss(page, second.clientName);
+  await expect(alertEntry(page, second.clientName)).toHaveCount(0);
+
+  await expect(unreadCount(page)).toHaveText("3");
+  await openNotices(page);
+  await markNoticeRead(page, "Avís de prova 1");
+  await expect(unreadCount(page)).toHaveText("2");
+  await markAllNoticesRead(page);
+  await expect(unreadCount(page)).toHaveCount(0);
+  await page.waitForLoadState("networkidle");
+
+  const sent = api.requests.map((r) => `${r.method} ${r.path}`);
+  expect(sent.filter((line) => !allowed.test(line))).toEqual([]);
+  expect(new Set(sent)).toEqual(
+    new Set(["GET /agents", "GET /alerts?agent_id=1", "GET /notifications?agent_id=1"]),
+  );
+  expect(api.outside).toEqual([]);
+});
+
+test("the sample AI answer contains the explanation and asks no provider", async ({ page, baseURL }) => {
+  const api = await mockApi(page, baseURL!);
+  await seedSession(page, "sales_delegate");
+  await page.goto("/dashboard");
+
+  const conversation = await askAi(page, first.clientName, "Per que ha baixat?");
+
+  await expect(conversation).toContainText(first.explanation);
+  expect(api.requests.filter((r) => r.method !== "GET")).toEqual([]);
+});
+
+test("the language choice persists in app_lang", async ({ page, baseURL }) => {
+  await mockApi(page, baseURL!);
+  await seedSession(page, "sales_delegate");
+  await page.goto("/dashboard");
+  await chooseLanguage(page, "ES");
+
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("app_lang"))).toBe("es");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+});
+
+test("logout clears the stored session", async ({ page, baseURL }) => {
+  await mockApi(page, baseURL!);
+  await seedSession(page, "sales_delegate");
+  await page.goto("/dashboard");
+  await expect(alertEntry(page, first.clientName)).toBeVisible();
+
+  await signOut(page);
+
+  await expect.poll(() => page.evaluate(storedSession, SESSION_KEY)).toBeNull();
+  await expect(page).not.toHaveURL(/\/dashboard/);
+});
+
+// The switches of the mock, so that a later test can trust them.
+test("the mock can fail, be empty, never answer, and lets nothing out", async ({ page, baseURL }) => {
+  const api = await mockApi(page, baseURL!);
+  await page.goto("/login");
+  const ask = (url: string) =>
+    page.evaluate(async (target) => {
+      try {
+        const response = await fetch(target, { signal: AbortSignal.timeout(500) });
+        return `${response.status} ${await response.text()}`;
+      } catch (error) {
+        return (error as Error).name;
+      }
+    }, url);
+
+  api.mode = "error";
+  expect(await ask("/api/agents")).toMatch(/^500 /);
+  api.mode = "empty";
+  expect(await ask("/api/alerts?agent_id=1")).toBe("200 []");
+  api.mode = "hang";
+  expect(await ask("/api/agents")).toBe("TimeoutError");
+  api.mode = "ok";
+  expect(await ask("https://outside.invalid/api/agents")).toBe("TypeError");
+  expect(api.outside).toEqual(["https://outside.invalid/api/agents"]);
+});
