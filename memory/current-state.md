@@ -72,14 +72,14 @@
 - `GEMINI_API_KEY` is loaded from `.env` file at the project root via `docker-compose.yml` env_file directive (not hardcoded).
 - Project documentation updated: root `README.md` now presents KeepInibsa for INIBSA / InterHack-2026 with badges, favicon, challenge summary, model/architecture overview, technologies, setup, endpoints, future work, and contributor roles. Added `DEVPOST.md` with a Devpost-style public submission narrative and integrations summary.
 
-- Security hardening: `EXTERNAL_PROVIDERS_ENABLED` (default `false`) gates `/ai/chat`, `/audio/synthesize`, `/audio/transcribe` behind canned demo responses; those three are rate limited per IP; CORS narrowed; weak `JWT_SECRET_KEY` logs a warning. Tests: `back/tests/test_hardening.py`.
+- Security hardening: `EXTERNAL_PROVIDERS_ENABLED` (default `false`) gates `/ai/chat`, `/audio/synthesize`, `/audio/transcribe` behind canned demo responses; those three are rate limited per IP; CORS narrowed; weak `JWT_SECRET_KEY` logs a warning. No token means demo: providers also need a valid bearer token and a strong secret (32+ characters, not a placeholder); notification `PATCH` routes need a token; `/auth/register` is closed unless `REGISTRATION_ENABLED=true`; `/auth/login` is rate limited. Tests: `back/tests/test_hardening.py`, `back/tests/test_demo_boundary.py`.
 - Frontend tests: `npm test` (Playwright, bundled headless shell, production build previewed on 4411); `.github/workflows/checks.yml` runs front and backend checks on pull requests. `tests/support/api.ts` mocks `/api` with invented rows and aborts requests to other origins (every browser test uses it); `tests/signed-in.spec.ts` pins signed-in behaviour and drives the screens only through `tests/support/flows.ts`.
 
 ## Broken / Incomplete
 - Host `front/npm run typecheck` cannot find `tsc` if not in path; Docker typecheck or local `npm run typecheck` (if tsc installed) works.
 - Backend tests cover the hardening paths, the response shapes and filters of the data endpoints, and the KPI formula (`back/tests/kpi_vectors.json`, invented counts); run with `python -m pytest tests` in `back/` (needs `pytest` and `httpx`).
 - **Interactions and dismiss state now persisted in DB** via `interactions_json`/`events_json` columns (migration 0008) and seeded by `scripts/seed_demo.py`. Previously reset on page refresh — now fully loaded from API.
-- No password reset, email verification, refresh tokens or roles. Rate limiting only on AI/voice endpoints.
+- No password reset, email verification, refresh tokens or roles. Rate limiting only on AI/voice endpoints and login.
 
 ## Current Sprint Goal
 - DB integration complete: 600 real alerts from ML pipeline load automatically via Alembic migration 0005 on `docker compose up`.

@@ -16,6 +16,7 @@ services:
       ELEVEN_LABS_VOICE_ID_CA: ${ELEVEN_LABS_VOICE_ID_CA}
       ASSEMBLYAI_API_KEY: ${ASSEMBLYAI_API_KEY}
       EXTERNAL_PROVIDERS_ENABLED: ${EXTERNAL_PROVIDERS_ENABLED:-false}
+      REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-false}
     volumes:
       - ./back:/app
       - ./IA:/app/ia_data:ro

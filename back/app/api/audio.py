@@ -1,6 +1,7 @@
 import asyncio
 import io
 import wave
+from typing import Annotated
 
 import assemblyai as aai
 from elevenlabs.client import ElevenLabs
@@ -10,6 +11,7 @@ from pydantic import BaseModel
 
 from app.core.config import get_settings
 from app.core.rate_limit import rate_limit
+from app.services.auth import providers_allowed
 
 router = APIRouter(prefix="/audio", tags=["audio"])
 
@@ -36,9 +38,12 @@ class SynthesizeRequest(BaseModel):
 
 
 @router.post("/transcribe", dependencies=[Depends(rate_limit)])
-async def transcribe(file: UploadFile) -> dict[str, str]:
+async def transcribe(
+    file: UploadFile,
+    allowed: Annotated[bool, Depends(providers_allowed)],
+) -> dict[str, str]:
     settings = get_settings()
-    if not settings.external_providers_enabled:
+    if not allowed:
         return {"text": DEMO_TRANSCRIPT}
     if not settings.assemblyai_api_key:
         raise HTTPException(status_code=503, detail="STT not configured")
@@ -61,9 +66,12 @@ async def transcribe(file: UploadFile) -> dict[str, str]:
 
 
 @router.post("/synthesize", dependencies=[Depends(rate_limit)])
-async def synthesize(body: SynthesizeRequest) -> StreamingResponse:
+async def synthesize(
+    body: SynthesizeRequest,
+    allowed: Annotated[bool, Depends(providers_allowed)],
+) -> StreamingResponse:
     settings = get_settings()
-    if not settings.external_providers_enabled:
+    if not allowed:
         audio_bytes = _silent_wav()
         return StreamingResponse(
             iter([audio_bytes]),

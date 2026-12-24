@@ -3,6 +3,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
+from app.core.rate_limit import rate_limit
 from app.db import get_session
 from app.models.user import User
 from app.schemas.auth import AuthCredentials, AuthUser, TokenResponse
@@ -26,6 +28,11 @@ CurrentUserDep = Annotated[User, Depends(get_current_user)]
     status_code=status.HTTP_201_CREATED,
 )
 async def register(payload: AuthCredentials, session: SessionDep) -> TokenResponse:
+    if not get_settings().registration_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Registration is disabled.",
+        )
     try:
         user = await create_user(session, payload.email, payload.password)
     except DuplicateEmailError:
@@ -37,7 +44,7 @@ async def register(payload: AuthCredentials, session: SessionDep) -> TokenRespon
     return TokenResponse(access_token=create_access_token(user), user=user)
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post("/login", response_model=TokenResponse, dependencies=[Depends(rate_limit)])
 async def login(payload: AuthCredentials, session: SessionDep) -> TokenResponse:
     user = await authenticate_user(session, payload.email, payload.password)
     if user is None:
