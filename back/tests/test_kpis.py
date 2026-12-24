@@ -65,3 +65,17 @@ def test_calculate_kpis(case):
     assert kpis["highRiskBacklog"] == case["high"]
     assert kpis["overdueFollowups"] == case["overdue"]
     assert kpis["averageResponseHours"] == case["responseHours"]
+
+
+def test_average_response_hours_keeps_one_decimal():
+    alerts = [
+        RegionalAlert(
+            status="attended",
+            created_at=CREATED,
+            due_at=CREATED,
+            attended_at=CREATED + timedelta(hours=hours),
+        )
+        for hours in (1, 1, 2)
+    ]
+
+    assert _calculate_kpis(alerts).average_response_hours == 1.3
