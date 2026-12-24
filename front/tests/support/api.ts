@@ -48,6 +48,11 @@ function alertRow(id: number, changes: Partial<SalesAlert> = {}, days: keyof typ
   };
 }
 
+function withoutOptional(row: SalesAlert): SalesAlert {
+  const { dismissReason, dismissedAt, alertContextJson, predictedNextPurchase, lastOrderDate, ...rest } = row;
+  return rest;
+}
+
 const attended: Partial<SalesAlert> = {
   status: "attended",
   interactions: [
@@ -77,11 +82,7 @@ export const alertRows: Record<number, SalesAlert[]> = {
     alertRow(1, { churnType: "Total" }, 167),
     alertRow(2, { churnType: "Combinat" }, 12),
     // Every optional field null.
-    alertRow(3, {
-      alertContextJson: undefined,
-      predictedNextPurchase: undefined,
-      lastOrderDate: undefined,
-    }),
+    withoutOptional(alertRow(3)),
     // 60 characters.
     alertRow(4, { clientName: "Clínica Dental de Prova amb un Nom Molt Llarg de la Plana 04" }, 0),
     alertRow(5, { clientName: "Clínica Dental $& Associats", churnType: "Producto 4566" }, 537),

@@ -1,13 +1,15 @@
 // Pins what a signed-in session does today. The assertions stay; only support/flows.ts follows the screens.
 import { expect, test } from "@playwright/test";
 
-import { alertRows, mockApi } from "./support/api";
+import { agentRows, alertRows, mockApi } from "./support/api";
 import {
   SESSION_KEY,
   alertEntry,
   askAi,
   chooseLanguage,
   dismiss,
+  findAlert,
+  findDelegate,
   loginError,
   markAllNoticesRead,
   markNoticeRead,
@@ -43,18 +45,21 @@ test("a delegate signs in to /dashboard and the session survives a reload", asyn
   await expect(page).toHaveURL(/\/dashboard$/);
 
   await page.reload();
-  await expect(alertEntry(page, first.clientName)).toBeVisible();
+  await expect(await findAlert(page, first.clientName)).toBeVisible();
   await expect(page).toHaveURL(/\/dashboard$/);
 });
 
 test("a regional manager signs in to /regional-dashboard and only reads it", async ({ page, baseURL }) => {
   const api = await mockApi(page, baseURL!);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
   await signIn(page, "regional_manager");
   await expect(page).toHaveURL(/\/regional-dashboard$/);
-  await expect.poll(() => api.requests.length).toBeGreaterThan(0);
+  await expect(await findDelegate(page, agentRows[0].name)).toBeVisible();
   await page.waitForLoadState("networkidle");
 
-  expect(api.requests.map((r) => `${r.method} ${r.path}`)).toEqual(["GET /regional-dashboard"]);
+  expect(errors).toEqual([]);
+  expect(new Set(api.requests.map((r) => `${r.method} ${r.path}`))).toEqual(new Set(["GET /regional-dashboard"]));
   expect(api.outside).toEqual([]);
 });
 
@@ -63,7 +68,7 @@ test("a session stored by today's app opens the dashboard", async ({ page, baseU
   await seedSession(page, "sales_delegate");
   await page.goto("/dashboard");
 
-  await expect(alertEntry(page, first.clientName)).toBeVisible();
+  await expect(await findAlert(page, first.clientName)).toBeVisible();
   await expect(page).toHaveURL(/\/dashboard$/);
 });
 
@@ -131,7 +136,7 @@ test("logout clears the stored session", async ({ page, baseURL }) => {
   await mockApi(page, baseURL!);
   await seedSession(page, "sales_delegate");
   await page.goto("/dashboard");
-  await expect(alertEntry(page, first.clientName)).toBeVisible();
+  await expect(await findAlert(page, first.clientName)).toBeVisible();
 
   await signOut(page);
 

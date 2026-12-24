@@ -49,6 +49,16 @@ export const loginError = (page: Page) => page.getByText(/correu i contrasenya/)
 export const alertEntry = (page: Page, clinic: string) =>
   page.getByRole("row").filter({ has: page.getByText(clinic, { exact: true }) });
 
+/** Brings a clinic's entry on screen and returns it. */
+export async function findAlert(page: Page, clinic: string): Promise<Locator> {
+  return alertEntry(page, clinic);
+}
+
+/** Where the regional screen names a delegate. */
+export async function findDelegate(page: Page, name: string): Promise<Locator> {
+  return page.getByText(name).first();
+}
+
 export async function openAlert(page: Page, clinic: string) {
   await alertEntry(page, clinic).getByRole("button", { name: /Veure explicació/ }).click();
 }
