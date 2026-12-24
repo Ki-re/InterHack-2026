@@ -152,7 +152,6 @@ def test_registration_is_closed_by_default(db_client, env, monkeypatch):
 
 
 def test_english_chat_answer(db_client, env):
-    env(EXTERNAL_PROVIDERS_ENABLED="false")
     answer = db_client.post("/ai/chat", json={**CHAT, "lang": "en"}).json()["response"]
     assert answer == llm_router._DEMO_ANSWERS["en"].format(client="Clinica Demo")
     assert answer.startswith("This is a demo answer")
