@@ -3,6 +3,9 @@
 ## Bugs
 - Host `npm run typecheck` in `front/` fails because `tsc` is unavailable on the host install. Use `docker compose run --rm frontend npm run typecheck` instead.
 
+- Notification rows written before the one-per-alert change stay in the table (nothing is deleted); `GET /notifications` no longer returns them.
+- Each of the two production workers runs the notification job; if both run at once they can each add a row for a new alert. The list still returns one per alert.
+
 ## Incomplete Features
 - No automated backend tests.
 - No frontend route/auth smoke tests.

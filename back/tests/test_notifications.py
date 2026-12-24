@@ -1,0 +1,142 @@
+"""The daily job keeps one unread notification per unresolved alert."""
+
+import asyncio
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+
+from app.models.notification import Notification
+from app.services import notification as service
+
+# The invented database of conftest.py has two pending high-risk alerts: 1 (agent 1)
+# and 5 (agent 2), each with one unread notice whose body is "Invented".
+
+
+@pytest.fixture
+def sessions(db_client, tmp_path, monkeypatch):
+    engine = create_async_engine(
+        f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}", poolclass=NullPool
+    )
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr(service, "async_session_factory", factory)
+    yield factory
+    asyncio.run(engine.dispose())
+
+
+def _run_job():
+    asyncio.run(service.run_daily_notifications())
+
+
+def _execute(sessions, statement):
+    async def go():
+        async with sessions() as session:
+            await session.execute(statement)
+            await session.commit()
+
+    asyncio.run(go())
+
+
+def _a_day_passes(sessions):
+    """created_at comes from the database clock, so age the rows instead of faking time."""
+    _execute(sessions, update(Notification).values(
+        created_at=func.datetime(Notification.created_at, "-1 day")))
+
+
+def _rows(sessions, alert_id):
+    async def go():
+        async with sessions() as session:
+            result = await session.execute(
+                select(Notification).where(Notification.alert_id == alert_id)
+                .order_by(Notification.id))
+            return result.scalars().all()
+
+    return asyncio.run(go())
+
+
+def _listed(db_client, agent_id):
+    return db_client.get("/notifications", params={"agent_id": agent_id}).json()
+
+
+def test_runs_on_different_days_keep_one_unread_row(db_client, sessions):
+    for _ in range(3):
+        _execute(sessions, update(Notification).values(body="stale"))
+        _a_day_passes(sessions)
+        _run_job()
+
+    for agent_id, alert_id in ((1, "1"), (2, "5")):
+        (row,) = _rows(sessions, alert_id)
+        assert row.read_at is None
+        assert "dies amb" in row.body
+        assert [item["id"] for item in _listed(db_client, agent_id)] == [row.id]
+
+
+def test_an_alert_without_a_notice_gets_one(sessions):
+    _execute(sessions, Notification.__table__.delete())
+    _run_job()
+    _run_job()
+
+    assert [len(_rows(sessions, alert_id)) for alert_id in ("1", "5")] == [1, 1]
+
+
+def test_after_a_read_a_new_row_waits_for_a_later_day(db_client, sessions):
+    _execute(sessions, update(Notification).values(read_at=datetime.now(UTC)))
+    _run_job()
+    assert len(_rows(sessions, "1")) == 1
+
+    _a_day_passes(sessions)
+    _run_job()
+
+    old, new = _rows(sessions, "1")
+    assert old.read_at is not None
+    (item,) = _listed(db_client, 1)
+    assert (item["id"], item["read_at"]) == (new.id, None)
+
+
+def test_old_unread_duplicates_do_not_hide_a_newer_read_notice(db_client, sessions):
+    now = datetime.now(UTC)
+
+    async def seed():
+        async with sessions() as session:
+            await session.execute(Notification.__table__.delete())
+            for agent_id, alert_id in ((1, "1"), (2, "5")):
+                session.add_all(
+                    Notification(agent_id=agent_id, alert_id=alert_id, title="Old", body="Old",
+                                 created_at=now - timedelta(days=age))
+                    for age in range(50, 0, -1))
+                session.add(Notification(agent_id=agent_id, alert_id=alert_id, title="Read",
+                                         body="Read", created_at=now, read_at=now))
+            await session.commit()
+
+    asyncio.run(seed())
+    _run_job()
+
+    assert [row.body for row in _rows(sessions, "1")] == ["Old"] * 50 + ["Read"]
+    assert [item["title"] for item in _listed(db_client, 1)] == ["Read"]
+
+    _a_day_passes(sessions)
+    _run_job()
+    _a_day_passes(sessions)
+    _run_job()
+
+    for agent_id, alert_id in ((1, "1"), (2, "5")):
+        rows = _rows(sessions, alert_id)
+        assert len(rows) == 52  # nothing deleted, one row added
+        assert [row.body for row in rows[:51]] == ["Old"] * 50 + ["Read"]
+        (item,) = _listed(db_client, agent_id)
+        assert (item["id"], item["read_at"]) == (rows[-1].id, None)
+
+
+def test_list_puts_unread_first(db_client, sessions):
+    async def seed():
+        async with sessions() as session:
+            session.add(Notification(id=10, agent_id=1, alert_id="2", title="Newer, read",
+                                     body="Invented", created_at=datetime.now(UTC) + timedelta(days=1),
+                                     read_at=datetime.now(UTC)))
+            await session.commit()
+
+    asyncio.run(seed())
+
+    assert [item["id"] for item in _listed(db_client, 1)] == [1, 10]

@@ -128,6 +128,15 @@
   - `managerId: int`
 - Data source: `sales_agents` JOIN `regional_managers` JOIN `regions`, ordered by agent id.
 
+## `GET /notifications`
+- Auth: none for current MVP.
+- Query params: `agent_id: int` (required).
+- Response `200`: `NotificationOut[]`, at most one item per alert: the newest notification of that agent and alert, read or unread. Older rows of the same alert stay in the table and are not returned.
+- `NotificationOut`: `id: int`, `agent_id: int | null`, `alert_id: string`, `title: string`, `body: string`, `created_at: datetime`, `read_at: datetime | null`.
+- Order: unread first, then newest first.
+- Rows are written by the daily job (at startup and 09:00) for pending high-risk alerts older than 2 days. While the newest row of an alert is unread, the job refreshes its `body` and adds no row; after it was read, a later day adds a new row.
+- Errors: `422` when `agent_id` is missing.
+
 ## `GET /auth/me`
 - Auth: `Authorization: Bearer <token>`.
 - Request: none.
