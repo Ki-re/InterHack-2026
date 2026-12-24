@@ -77,7 +77,7 @@
 
 ## Broken / Incomplete
 - Host `front/npm run typecheck` cannot find `tsc` if not in path; Docker typecheck or local `npm run typecheck` (if tsc installed) works.
-- Backend tests cover only the hardening paths (`cd back && python -m pytest tests`; needs `pytest` and `httpx`).
+- Backend tests cover the hardening paths, the response shapes and filters of the data endpoints, and the KPI formula (`back/tests/kpi_vectors.json`, invented counts); run with `python -m pytest tests` in `back/` (needs `pytest` and `httpx`).
 - **Interactions and dismiss state now persisted in DB** via `interactions_json`/`events_json` columns (migration 0008) and seeded by `scripts/seed_demo.py`. Previously reset on page refresh — now fully loaded from API.
 - No password reset, email verification, refresh tokens or roles. Rate limiting only on AI/voice endpoints.
 
