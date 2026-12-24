@@ -31,6 +31,8 @@ export type AlertExecution = {
   dueAt: string;
   attendedAt: string | null;
   dismissedAt: string | null;
+  lastOrderDate?: string | null;
+  predictedNextPurchase?: string | null;
 };
 
 export type ClientExecution = {
@@ -38,6 +40,7 @@ export type ClientExecution = {
   name: string;
   customerValue: string;
   segment: string;
+  codCcaa?: string | null;
   kpis: ExecutionKpis;
   alerts: AlertExecution[];
 };
@@ -90,4 +93,5 @@ export type RegionalDashboardResponse = {
   kpis: ExecutionKpis;
   regions: RegionSummary[];
   underperformers: Underperformer[];
+  referenceDate?: string | null;
 };

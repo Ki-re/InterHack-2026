@@ -74,6 +74,7 @@
   - `kpis: ExecutionKpis`
   - `regions: RegionSummary[]`
   - `underperformers: Underperformer[]`
+  - `referenceDate: string | null`: latest `inference_reference_date` in any alert's `alertContextJson` (ISO date, not narrowed by `ccaa`); `null` if none is valid.
 - `ExecutionKpis`:
   - `totalAlerts`, `pendingAlerts`, `attendedAlerts`, `dismissedAlerts`
   - `attendedRate`, `dismissalRate`, `highRiskBacklog`, `overdueFollowups`
@@ -84,7 +85,8 @@
   - `RegionSummary` includes `slug`, `name`, `kpis`, and `managers`.
   - Manager summaries include `agents`.
   - Agent summaries include assigned `clients`.
-  - Client rows include customer metadata, `kpis`, and alert execution rows.
+  - Client rows include customer metadata, `codCcaa: string | null` (INE code of the client's community), `kpis`, and alert execution rows.
+  - Alert execution rows include `lastOrderDate` and `predictedNextPurchase` (`string | null`, ISO date).
 - Seeded regions (after migration 0005):
   - `north` — Nord
   - `east` — Est

@@ -1,5 +1,9 @@
 """Pins the shape and filters of the data endpoints the front end reads."""
 
+from types import SimpleNamespace
+
+from app.services.regional_dashboard import _reference_date
+
 AGENT_KEYS = {"id", "name", "email", "zone", "managerId"}
 ALERT_KEYS = {
     "id", "clientName", "riskLevel", "churnProbability", "purchasePropensity", "customerValue",
@@ -8,7 +12,7 @@ ALERT_KEYS = {
 }
 NOTIFICATION_KEYS = {"id", "agent_id", "alert_id", "title", "body", "created_at", "read_at"}
 
-DASHBOARD_KEYS = {"generatedAt", "kpis", "regions", "underperformers"}
+DASHBOARD_KEYS = {"generatedAt", "kpis", "regions", "underperformers", "referenceDate"}
 KPI_KEYS = {
     "totalAlerts", "pendingAlerts", "attendedAlerts", "dismissedAlerts", "attendedRate",
     "dismissalRate", "highRiskBacklog", "overdueFollowups", "averageResponseHours",
@@ -18,10 +22,10 @@ REGION_KEYS = {"id", "slug", "name", "kpis", "managers", "ccaaKpis"}
 CCAA_KEYS = {"codCcaa", "kpis"}
 MANAGER_KEYS = {"id", "name", "email", "kpis", "agents"}
 DASHBOARD_AGENT_KEYS = {"id", "name", "email", "codCcaa", "kpis", "clients"}
-CLIENT_KEYS = {"id", "name", "customerValue", "segment", "kpis", "alerts"}
+CLIENT_KEYS = {"id", "name", "customerValue", "segment", "codCcaa", "kpis", "alerts"}
 DASHBOARD_ALERT_KEYS = {
     "id", "status", "riskLevel", "churnProbability", "purchasePropensity", "estimatedValue",
-    "createdAt", "dueAt", "attendedAt", "dismissedAt",
+    "createdAt", "dueAt", "attendedAt", "dismissedAt", "lastOrderDate", "predictedNextPurchase",
 }
 UNDERPERFORMER_KEYS = {
     "level", "id", "name", "parentName", "regionSlug", "executionScore", "pendingAlerts",
@@ -89,3 +93,23 @@ def test_regional_dashboard(db_client):
         KPI_KEYS,
     )
     assert body["kpis"]["totalAlerts"] == 6
+    assert {client["id"]: client["codCcaa"] for client in clients} == {1: "09", 2: None, 3: "10"}
+    assert body["referenceDate"] is None  # no seeded alert has a context
+
+
+def test_reference_date_is_the_latest_valid_one():
+    def alerts(*contexts):
+        return [SimpleNamespace(alert_context_json=context) for context in contexts]
+
+    invalid = (
+        None, "", "not json", "[1]", "{}",
+        '{"inference_reference_date": ""}',
+        '{"inference_reference_date": 20251231}',
+        '{"inference_reference_date": "soon"}',
+    )
+    assert _reference_date(alerts(*invalid)) is None
+    valid = (
+        '{"inference_reference_date": "2025-12-29"}',
+        '{"inference_reference_date": "2025-11-30"}',
+    )
+    assert _reference_date(alerts(*valid, *invalid)) == "2025-12-29"

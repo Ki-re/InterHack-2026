@@ -146,6 +146,18 @@ const client103Kpis = kpis([1, 0, 0, 1], [0, 100, 0, 0], null, 0, "critical");
 
 const createdAt = "2025-12-10T09:00:00Z";
 
+// [predicted next purchase, last order] of the regional alerts; the others have `otherDates`.
+const executionDates: Partial<Record<number, readonly [string, string]>> = {
+  1001: late[167],
+  1005: late[12],
+  1008: late[0],
+  1009: late[537],
+};
+const otherDates = ["2025-12-01", "2025-10-17"] as const;
+
+// Client 103 has no community.
+const clientCcaa: Partial<Record<number, string>> = { 101: "01", 102: "08", 104: "11", 105: "09" };
+
 function execution(
   id: number,
   status: AlertExecution["status"],
@@ -153,6 +165,7 @@ function execution(
   churnProbability: number,
   attendedAfterHours?: number,
 ): AlertExecution {
+  const [predictedNextPurchase, lastOrderDate] = executionDates[id] ?? otherDates;
   return {
     id,
     status,
@@ -168,15 +181,18 @@ function execution(
         ? null
         : new Date(Date.parse(createdAt) + attendedAfterHours * 3_600_000).toISOString(),
     dismissedAt: status === "dismissed" ? "2025-12-11T09:00:00Z" : null,
+    predictedNextPurchase,
+    lastOrderDate,
   };
 }
 
 function client(id: number, blocks: ExecutionKpis, alerts: AlertExecution[]): ClientExecution {
-  return { id, name: `Clínica de prova ${id}`, customerValue: "medium", segment: "standard", kpis: blocks, alerts };
+  return { id, name: `Clínica de prova ${id}`, customerValue: "medium", segment: "standard", codCcaa: clientCcaa[id] ?? null, kpis: blocks, alerts };
 }
 
 export const regionalResponse: RegionalDashboardResponse = {
   generatedAt: "2025-12-29T09:00:00Z",
+  referenceDate: "2025-12-29",
   kpis: countryKpis,
   regions: [
     {
