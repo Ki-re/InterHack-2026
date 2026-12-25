@@ -145,6 +145,7 @@ test("a stored session is untouched after entering and leaving the demo", async 
   await expect(page.getByText(LABEL)).toBeVisible();
   expect(api.requests).toEqual([]);
   await leave(page);
+  expect(api.requests).toEqual([]); // the signed-in dashboard did not show on the way out
 
   expect(await session()).toBe(before);
   await page.goto("/dashboard");
