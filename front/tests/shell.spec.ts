@@ -206,3 +206,83 @@ test("the toast is in the page and has a transition both ways", async ({ page })
     expect(running).toContain("transform");
   }
 });
+
+for (const [width, height] of [[390, 844], [1440, 900]]) {
+  test(`the open toast is in the middle of a ${width}x${height} screen, with all of its button`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await enter(page, "delegate");
+    const { offCentre, undo } = await page.locator("#toast").evaluate((toast) => {
+      toast.innerHTML = '<span>Clínica Demo 001: alerta reoberta.</span><button id="undo">Desfer</button>';
+      toast.classList.add("open");
+      const box = toast.getBoundingClientRect();
+      const { left, right, top, bottom } = toast.querySelector("#undo")!.getBoundingClientRect();
+      return { offCentre: box.left + box.width / 2 - document.documentElement.clientWidth / 2, undo: { left, right, top, bottom } };
+    });
+    expect(Math.abs(offCentre)).toBeLessThanOrEqual(1);
+    expect(undo.left).toBeGreaterThanOrEqual(0);
+    expect(undo.top).toBeGreaterThanOrEqual(0);
+    expect(undo.right).toBeLessThanOrEqual(width);
+    expect(undo.bottom).toBeLessThanOrEqual(height);
+  });
+}
+
+// at 844x390 the window scrolls, at the other sizes `#main`
+for (const [width, height] of [[390, 844], [1440, 900], [1366, 650], [844, 390]]) {
+  test(`a new screen opens at its top at ${width}x${height}, by link, Back and Forward`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await enter(page, "delegate");
+    await page.addStyleTag({ content: '#main::after{content:"";display:block;height:3000px}' });
+    /** Window and `#main`, after the next frame has been drawn. */
+    const places = () =>
+      page.evaluate(
+        () =>
+          new Promise<number[]>((done) =>
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => done([window.scrollY, document.querySelector("#main")!.scrollTop])),
+            ),
+          ),
+      );
+    const moves = [
+      { path: /\/assistant$/, move: () => bell(page).click() },
+      { path: /\/dashboard$/, move: () => page.goBack() },
+      { path: /\/assistant$/, move: () => page.goForward() },
+    ];
+    for (const { path, move } of moves) {
+      await page.evaluate(() => {
+        window.scrollTo(0, 300);
+        document.querySelector("#main")!.scrollTo(0, 300);
+      });
+      expect(Math.max(...(await places()))).toBeGreaterThan(200);
+      await move();
+      await expect(page).toHaveURL(path);
+      expect(await places()).toEqual([0, 0]);
+    }
+  });
+}
+
+for (const session of ["demo", "signed-in"]) {
+  test(`a double click on the exit button of a ${session} session adds one history entry`, async ({ page, baseURL }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    if (session === "demo") {
+      await enter(page, "delegate");
+    } else {
+      await mockApi(page, baseURL!);
+      await seedSession(page, "sales_delegate");
+      await page.goto("/dashboard");
+    }
+    await expect(bar(page)).toBeVisible();
+    const before = await page.evaluate(() => history.length);
+
+    await bar(page).getByRole("button").dblclick();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(bar(page)).toHaveCount(0);
+    // until the view transition is over
+    await page.waitForFunction(() =>
+      document.getAnimations().every((a) => !(a.effect as KeyframeEffect).pseudoElement?.startsWith("::view-transition")),
+    );
+    expect(await page.evaluate(() => history.length)).toBe(before + 1);
+    expect(errors).toEqual([]);
+  });
+}

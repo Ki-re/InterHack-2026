@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { direction, endEntrance, entrance, transitions } from "@/lib/navigate";
+import { direction, endEntrance, entrance, isCurrent, transitions } from "@/lib/navigate";
 
 import { mockApi } from "./support/api";
 
@@ -20,6 +20,34 @@ test("direction follows the depth of the screens", () => {
   expect(direction("/dashboard/alerts/1", "/assistant/1")).toBe("back");
   expect(direction("/assistant", "/dashboard")).toBe("back");
   expect(direction("/regional-dashboard", "/regional-dashboard")).toBe("same");
+});
+
+test("a screen or a state that lies deeper is forward, and the way out of it is back", () => {
+  for (const [from, to] of [
+    ["/dashboard", "/dashboard/alerts/1"],
+    ["/assistant", "/assistant/1"],
+    ["/dashboard", "/assistant"],
+    ["/assistant/1", "/dashboard/alerts/1"],
+    ["/", "/regional-dashboard"],
+    ["/", "/regional-dashboard/table"],
+    ["/", "/regional-dashboard/clinics"],
+  ]) {
+    expect(direction(from, to), `${from} to ${to}`).toBe("fwd");
+    expect(direction(to, from), `${to} to ${from}`).toBe("back");
+  }
+});
+
+test("map, table and clinics are one screen for the direction", () => {
+  const views = ["/regional-dashboard", "/regional-dashboard/table", "/regional-dashboard/clinics"];
+  for (const from of views) {
+    for (const to of views) expect(direction(from, to), `${from} to ${to}`).toBe("same");
+  }
+});
+
+test("the address on screen is its path and its query", () => {
+  const south = "http://127.0.0.1:4411/regional-dashboard?region=south";
+  expect(isCurrent("/regional-dashboard?region=south", south)).toBe(true);
+  expect(isCurrent("/regional-dashboard", south)).toBe(false);
 });
 
 test("the entrance is for a change of screen, and is marked on the way back from an alert", () => {

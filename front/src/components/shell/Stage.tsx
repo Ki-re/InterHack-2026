@@ -30,6 +30,12 @@ export function Stage() {
     previous.current = location.pathname;
     if (enter === null) return;
     app.current?.setAttribute("data-enter", enter);
+    // A new screen opens at its top (D698): the document and `<main>` both stay mounted. Not on the way back from an
+    // alert: this effect runs after those of the page inside, which keeps the list's place.
+    if (from !== undefined && enter !== "back") {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      app.current?.querySelector("#main")?.scrollTo(0, 0);
+    }
     // A new screen takes the focus, unless something in it already has it (D704). Not on first load.
     if (from !== undefined && !app.current?.contains(document.activeElement)) {
       app.current?.querySelector<HTMLElement>("#main")?.focus({ preventScroll: true });
