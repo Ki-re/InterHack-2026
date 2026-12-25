@@ -39,9 +39,9 @@ export function delegatesOf(level: Level, org: Org, alerts: Alert[]): Delegate[]
 
 /** Only a community in the level filters by the alert's community (null belongs to none). */
 export function alertsOf(level: Level, org: Org, alerts: Alert[]): Alert[] {
-  const { region, community, delegate } = level;
+  const { region, manager, community, delegate } = level;
   const list = community ? alerts.filter((a) => a.community === community) : alerts;
-  if (!region || (community && !delegate)) return list;
+  if (!manager && !delegate && (!region || community)) return list;
   const ids = new Set(delegatesOf(level, org, alerts).map((d) => d.id));
   return list.filter((a) => ids.has(a.delegateId));
 }

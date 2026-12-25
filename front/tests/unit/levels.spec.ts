@@ -108,6 +108,12 @@ test("an alert without a community counts everywhere but in a community", () => 
   expect(inCommunities).toEqual([2, 3, 2]);
 });
 
+test("a manager or a delegate selects their alerts also without a region", () => {
+  expect(alertsOf({ delegate: "1" }, org, alerts)).toHaveLength(6);
+  expect(alertsOf({ manager: "11" }, org, alerts)).toHaveLength(8);
+  expect(alertsOf({ manager: "12" }, org, alerts)).toHaveLength(0);
+});
+
 test("a query keeps the deepest valid level", () => {
   const cases: [query: string, kept: string][] = [
     ["", ""],
