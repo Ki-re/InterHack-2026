@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { getRegionalDashboard } from "@/api/regional-dashboard";
 import { useAuth } from "@/auth/auth-context";
+import { daysBetween } from "@/domain/dates";
 import type { Alert, Notice } from "@/domain/types";
 import { useAgents } from "@/hooks/useAgents";
 import { useAlerts } from "@/hooks/useAlerts";
@@ -102,7 +103,9 @@ export function RealWorkspace({ area, children }: { area: Workspace["role"]; chi
 
 /** What both areas share. `reopenedOverdue` is unknown: the model keeps no due date. */
 function useShared(data: RealData) {
-  const { alerts, ...actions } = useMemoryActions(data.alerts, () => null);
+  // an action is dated by the real clock, on the scale of the server's entries
+  const actionDay = () => daysBetween(data.today, new Date());
+  const { alerts, ...actions } = useMemoryActions(data.alerts, () => null, actionDay);
   return {
     ...actions,
     alerts,
@@ -132,7 +135,7 @@ function Delegate({ leave, children }: AreaProps) {
     ...useShared(data),
     role: "delegate",
     state:
-      agents.isError || rows.isError
+      agents.isLoadingError || rows.isLoadingError
         ? "error"
         : agents.isPending || (agent && rows.isPending)
           ? "loading"
@@ -175,7 +178,7 @@ function Regional({ leave, children }: AreaProps) {
   const workspace: Workspace = {
     ...useShared(data),
     role: "regional",
-    state: dashboard.isError ? "error" : dashboard.isPending ? "loading" : "ready",
+    state: dashboard.isLoadingError ? "error" : dashboard.isPending ? "loading" : "ready",
     retry: () => void dashboard.refetch(),
     delegateId: "",
     chooseDelegate: () => {},

@@ -1,5 +1,6 @@
 // Temporary, until the chooser (T24) and the screens exist: two buttons on /demo, and a title on
 // each screen that is not built yet.
+import { StateBox } from "@/components/shell/StateBox";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { text } from "@/domain/sentences";
@@ -35,13 +36,20 @@ export function DemoStub() {
 
 export function ScreenStub({ title }: { title: string }) {
   const { t, language } = useTranslation();
-  const { mode, notices, today } = useWorkspace();
+  const { mode, notices, today, state, retry, alerts } = useWorkspace();
   const notice = mode === "demo" ? notices[0] : undefined;
 
   return (
     <>
       <h1 className="h1">{t(title)}</h1>
       {notice && typeof notice.title !== "string" ? <p>{text(notice.title, { t, today, language })}</p> : null}
+      {state === "error" ? (
+        <StateBox title={t("ui.list.error")} body={t("ui.state.check_connection")} onRetry={retry} />
+      ) : (
+        <p id="state">
+          {state} {alerts.length}
+        </p>
+      )}
     </>
   );
 }

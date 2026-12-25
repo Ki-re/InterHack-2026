@@ -22,7 +22,7 @@ export function DemoWorkspace({ area, children }: { area: Workspace["role"]; chi
   // `t` is new on every render; the names change with the language only.
   const org = useMemo(() => demoOrg(t), [language]);
   const base = useMemo(() => demoAlerts(t), [language]);
-  const { alerts, ...actions } = useMemoryActions(base, overdue);
+  const { alerts, ...actions } = useMemoryActions(base, overdue, () => 0);
   const [delegateId, chooseDelegate] = useState("0");
   const [read, setRead] = useState<ReadonlySet<string>>(new Set());
 

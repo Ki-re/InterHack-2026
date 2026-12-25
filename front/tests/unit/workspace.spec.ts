@@ -3,8 +3,12 @@ import { expect, test } from "@playwright/test";
 import { createElement, useState } from "react";
 import { renderToString } from "react-dom/server";
 
+import { daysBetween, formatDay } from "@/domain/dates";
 import type { Alert } from "@/domain/types";
+import { delegateData } from "@/workspace/adapters";
 import { actionEntry, applyChanges, useMemoryActions, type Undo } from "@/workspace/WorkspaceContext";
+
+import { agentRows, alertRows } from "../support/api";
 
 const alert = (id: string): Alert =>
   ({ id, status: "pending", overdue: false, history: [] }) as unknown as Alert;
@@ -16,7 +20,7 @@ test("actions change one alert, and undo puts only that one back", () => {
 
   function Probe() {
     const [step, setStep] = useState(0);
-    const { alerts, chats, ...actions } = useMemoryActions(base, () => true);
+    const { alerts, chats, ...actions } = useMemoryActions(base, () => true, () => 0);
     seen[step] = { alerts: alerts.map((a) => [a.status, a.overdue, a.history.length]), chats };
     const steps = [
       () => actions.dismiss("1", " closed "),
@@ -52,12 +56,12 @@ test("actions change one alert, and undo puts only that one back", () => {
 
 test("the history line holds what was asked, and the note only with a contact", () => {
   const input = { contacted: false, result: "positive", keepOpen: true, note: " x " } as const;
-  expect(actionEntry({ ...input, channel: "other" })).toEqual({
+  expect(actionEntry({ ...input, channel: "other" }, 0)).toEqual({
     day: 0,
     parts: [{ key: "changelog.other" }, { key: "changelog.result_positive" }],
     note: "x",
   });
-  expect(actionEntry({ ...input, channel: "visit" })).toEqual({
+  expect(actionEntry({ ...input, channel: "visit" }, 0)).toEqual({
     day: 0,
     parts: [{ key: "changelog.visit" }, { key: "form.visit_ok.no" }],
   });
@@ -67,4 +71,34 @@ test("an alert that was handled in the data is overdue again by the given rule",
   const handled = [{ ...alert("1"), status: "attended" } as const];
   const [reopened] = applyChanges(handled, { "1": { status: "pending", history: [] } }, () => true);
   expect(reopened.overdue).toBe(true);
+});
+
+test("signed in, an action taken now has today's date and sorts above older ones", () => {
+  const now = new Date("2026-12-25T10:00:00Z");
+  const closed = { id: "evt-9", type: "closed" as const, timestamp: "2026-05-08T09:00:00Z" };
+  const older = { ...alertRows[1][5], interactions: [], events: [closed] };
+  const data = delegateData([alertRows[1][0], older], agentRows, "1", now); // reference date 2025-12-29
+
+  /** The handled alerts after dismissing the pending one, newest first. */
+  function dismissed(actionDay: () => number) {
+    let handled: Alert[] = [];
+    function Probe() {
+      const [done, setDone] = useState(false);
+      const { alerts, dismiss } = useMemoryActions(data.alerts, () => null, actionDay);
+      if (!done) {
+        dismiss(data.alerts[0].id, "");
+        setDone(true);
+      }
+      handled = alerts
+        .filter((a) => a.status !== "pending")
+        .sort((a, b) => b.history[0].day - a.history[0].day);
+      return null;
+    }
+    renderToString(createElement(Probe));
+    return handled.map((a) => [a.id, a.history[0].day]);
+  }
+
+  expect(dismissed(() => daysBetween(data.today, now))).toEqual([["1", 361], ["6", 130]]);
+  expect(formatDay(data.today, 361, "en", { day: "numeric", month: "long", year: "numeric" })).toBe("25 December 2026");
+  expect(dismissed(() => 0)).toEqual([["6", 130], ["1", 0]]); // the demo: day 0 is its today
 });

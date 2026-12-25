@@ -75,8 +75,8 @@ export function applyChanges(
   });
 }
 
-/** The history line of an action, dated today (D755). */
-export function actionEntry({ channel, contacted, result, note }: ActionInput): HistoryEntry {
+/** The history line of an action (D755). `day` counts from the workspace's today. */
+export function actionEntry({ channel, contacted, result, note }: ActionInput, day: number): HistoryEntry {
   const answer = { phone: "answered", visit: "visit_ok", email: "email_response", other: null }[channel];
   const reached = !answer || contacted;
   const keys = [
@@ -85,12 +85,13 @@ export function actionEntry({ channel, contacted, result, note }: ActionInput): 
     ...(reached ? [`changelog.result_${result}`] : []),
   ];
   const typed = reached ? note.trim() : "";
-  return { day: 0, parts: keys.map((key) => ({ key })), ...(typed && { note: typed }) };
+  return { day, parts: keys.map((key) => ({ key })), ...(typed && { note: typed }) };
 }
 
 export function useMemoryActions(
   base: Alert[],
   reopenedOverdue: (alert: Alert) => boolean | null,
+  actionDay: () => number, // the day of an action taken now, counted from the workspace's today
 ): Actions & { alerts: Alert[] } {
   const [changes, setChanges] = useState<Readonly<Record<string, Change>>>({});
   const [chats, setChats] = useState<Actions["chats"]>({});
@@ -112,14 +113,14 @@ export function useMemoryActions(
   }
 
   const event = (key: string, note?: string): HistoryEntry => ({
-    day: 0,
+    day: actionDay(),
     parts: [{ key }],
     ...(note && { note }),
   });
 
   return {
     alerts: applyChanges(base, changes, reopenedOverdue),
-    record: (id, input) => change(id, input.keepOpen ? "pending" : "attended", actionEntry(input)),
+    record: (id, input) => change(id, input.keepOpen ? "pending" : "attended", actionEntry(input, actionDay())),
     dismiss: (id, reason) => change(id, "dismissed", event("changelog.event_dismissed", reason.trim())),
     recover: (id) => change(id, "pending", event("changelog.event_reopened")),
     chats,
