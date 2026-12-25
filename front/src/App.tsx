@@ -13,6 +13,7 @@ import {
 
 import { useAuth } from "@/auth/auth-context";
 import { NotificationBell } from "@/components/NotificationBell";
+import { NO_FILTER } from "@/components/alerts/Filters";
 import { AppShell } from "@/components/shell/AppShell";
 import { Bell } from "@/components/shell/Header";
 import { Stage } from "@/components/shell/Stage";
@@ -129,7 +130,7 @@ function WorkspaceShell() {
   // What the list keeps while the other screens are open. This effect runs after those of the page
   // inside, so the list still reads the screen it comes from.
   const { pathname } = useLocation();
-  const list = useRef<ListMemory>({ tab: "now", more: false }).current;
+  const list = useRef<ListMemory>({ tab: "now", more: false, filter: NO_FILTER }).current;
   useLayoutEffect(() => {
     list.from = pathname;
     list.cur = matchPath("/dashboard/alerts/:alertId", pathname)?.params.alertId ?? list.cur;

@@ -1,7 +1,7 @@
 // The delegate's list: tabs, order, the way to an alert and back, the metrics and the entrance.
 import { expect, test, type Page } from "@playwright/test";
 
-import { alertRows, blockOutside, mockApi } from "./support/api";
+import { agentRows, alertRows, blockOutside, mockApi } from "./support/api";
 import { seedSession } from "./support/flows";
 import { enterDemo } from "./support/session";
 
@@ -172,4 +172,173 @@ test("with motion the numbers rise on entry only, and the number is shared with 
   await page.locator(".logo").click();
   await expect(rows(page).first()).toHaveClass(/\bcur\b/);
   await expect(html).toHaveClass(/\bmor\b/);
+});
+
+const popover = (page: Page) => page.locator("#pop");
+/** Transitions of the popover that are running now. */
+const moving = (page: Page) =>
+  page.evaluate(() => document.querySelector("#pop")!.getAnimations().filter((a) => a.playState === "running").length);
+
+test("the popover closes with Esc, an outside click and a second press on its button", async ({ page }) => {
+  await enterDemo(page, "delegate");
+  const button = page.locator("#flt");
+
+  await button.click();
+  await expect(popover(page)).toHaveClass(/\bopen\b/);
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#q")).toBeFocused();
+  await page.locator("#type").click();
+  await popover(page).click({ position: { x: 5, y: 5 } });
+  await expect(popover(page)).toHaveClass(/\bopen\b/);
+  await page.keyboard.press("Escape");
+  await expect(popover(page)).toBeHidden();
+  await expect(button).toBeFocused();
+  await expect(button).toHaveAttribute("aria-expanded", "false");
+
+  await button.click();
+  await title(page).click();
+  await expect(popover(page)).toBeHidden();
+
+  await button.click();
+  await button.click();
+  await expect(popover(page)).toBeHidden();
+});
+
+test("client and churn type narrow every tab, not the counts, and survive an alert", async ({ page }) => {
+  await enterDemo(page, "delegate");
+  await page.locator("#flt").click();
+  await page.locator("#q").fill(" 007 ");
+  await page.keyboard.press("Escape");
+  await expect(popover(page)).toBeHidden();
+  await expect(page.locator("#q")).toHaveValue(" 007 ");
+
+  await expect(page.locator("#flt")).toHaveText("Filtres (1)");
+  await expect(title(page)).toHaveText("4 alertes prioritàries");
+  await expect(counts(page)).toHaveText(["4", "6", "13", "1"]);
+  await expect(page.locator(".tag")).toHaveCount(0);
+  let found = 0;
+  let tabWith = "";
+  for (const tab of ["now", "rest", "attended", "dismissed"]) {
+    await page.locator(`#t-${tab}`).click();
+    const here = await rows(page).count();
+    found += here;
+    if (here) tabWith = tab;
+    else await expect(page.locator(".state h2")).toHaveText("Cap alerta coincideix amb “007”");
+  }
+  expect(found).toBe(1);
+
+  await page.locator(`#t-${tabWith}`).click();
+  await rows(page).getByRole("link").click();
+  await page.locator(".logo").click();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(page.locator("#q")).toHaveValue(" 007 ");
+  await expect(popover(page)).toBeHidden();
+
+  // a type that the one clinic found does not have leaves nothing
+  await page.locator("#flt").click();
+  for (const type of ["total", "product", "segment"]) {
+    await page.locator("#type").selectOption(type);
+    await expect(page.locator("#flt")).toHaveText("Filtres (2)");
+    if ((await rows(page).count()) === 0) break;
+  }
+  await expect(rows(page)).toHaveCount(0);
+  await expect(page.locator("#more")).toBeVisible();
+  await page.locator("#q").fill("");
+  await page.locator("#q").fill("zzz");
+  await page.getByRole("button", { name: "Treure els filtres" }).click();
+  await expect(page.locator("#flt")).toHaveText("Filtres");
+  await expect(page.locator("#flt")).toBeFocused();
+  await expect(page.locator("#type")).toHaveValue("all");
+  await expect(popover(page)).toBeHidden();
+  await expect(rows(page).first()).toBeVisible();
+});
+
+test("another delegate keeps the tab, and is kept on the way back from an alert", async ({ page }) => {
+  await enterDemo(page, "delegate");
+  await page.locator("#t-rest").click();
+  await page.locator("#flt").click();
+  await page.locator("#del").selectOption("2");
+  await expect(popover(page)).toHaveClass(/\bopen\b/);
+  await expect(page.locator("#t-rest")).toHaveAttribute("aria-selected", "true");
+  const name = (await page.locator("#del option:checked").textContent())!;
+  await expect(page.locator(".hd .role")).toHaveText(name);
+
+  await page.keyboard.press("Escape");
+  await rows(page).first().getByRole("link").click();
+  await page.locator(".logo").click();
+  await expect(page.locator(".hd .role")).toHaveText(name);
+  await expect(page.locator("#del")).toHaveValue("2");
+});
+
+test("a new delegate has no portfolio: the empty state, and the way to the first delegate", async ({ page }) => {
+  await enterDemo(page, "delegate");
+  const first = (await page.locator(".hd .role").textContent())!;
+  await page.locator("#t-rest").click();
+  await page.locator("#flt").click();
+  await expect(page.locator("#del option")).toHaveCount(19);
+  await page.locator("#del").selectOption("new");
+
+  await expect(popover(page)).toHaveClass(/\bopen\b/);
+  await expect(page.locator("#del")).toBeFocused();
+  await expect(page.locator(".hd .role")).toHaveText("Delegat nou, sense cartera");
+  await expect(title(page)).toHaveText("Alertes comercials");
+  await expect(page.locator("#ord, .tabs, #more, .row")).toHaveCount(0);
+  await expect(page.locator("#tb")).not.toHaveAttribute("role");
+  await expect(page.locator(".state h2")).toHaveText("Aquest delegat encara no té alertes");
+  await expect(page.locator("#bell .dot")).toHaveCount(0);
+  await expect(page.locator("#del option")).toHaveCount(19);
+
+  for (const [code, heading, button] of [
+    ["es", "Este delegado aún no tiene alertas", "Ver el"],
+    ["en", "This delegate has no alerts yet", "See"],
+    ["ca", "Aquest delegat encara no té alertes", "Veure el"],
+  ]) {
+    await page.locator(`.lang button[lang="${code}"]`).click();
+    await expect(page.locator(".state h2")).toHaveText(heading);
+    await expect(page.locator(".state .btn")).toHaveText(new RegExp(`^${button} `));
+  }
+
+  await page.locator("#flt").click();
+  await page.locator(".state .btn").click();
+  await expect(popover(page)).toBeHidden();
+  await expect(page.locator("#main")).toBeFocused();
+  await expect(page.locator(".hd .role")).toHaveText(first);
+  await expect(counts(page)).toHaveText(["4", "6", "13", "1"]);
+  await expect(page.locator("#t-rest")).toHaveAttribute("aria-selected", "true");
+
+  await page.locator("#flt").click();
+  await page.locator("#del").selectOption("new");
+  await page.reload();
+  await expect(page.locator("#del")).toHaveValue("0");
+  await expect(counts(page)).toHaveText(["4", "6", "13", "1"]);
+});
+
+test("a signed-in delegate chooses among the delegates of the API only", async ({ page, baseURL }) => {
+  await mockApi(page, baseURL!);
+  await seedSession(page, "sales_delegate");
+  await page.addInitScript(() => sessionStorage.setItem("keepinibsa.preview", "1"));
+  await page.goto("/dashboard");
+  await expect(page.locator("#del option")).toHaveText(agentRows.map((agent) => agent.name));
+});
+
+test("with motion the popover moves both ways, and no row rises after a filter or a delegate", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await enterDemo(page, "delegate");
+  const rising = () =>
+    page.evaluate(() => document.getAnimations().filter((a) => (a as CSSAnimation).animationName === "rise").length);
+  await expect.poll(rising).toBe(4);
+
+  await page.locator("#flt").click();
+  expect(await moving(page)).toBeGreaterThan(0);
+  await expect.poll(() => moving(page)).toBe(0);
+  await page.locator("#del").selectOption("1");
+  await expect(rows(page).first()).toBeVisible();
+  expect(await rising()).toBe(0);
+  await page.locator("#q").fill("Demo");
+  await page.locator("#type").selectOption("total");
+  await page.locator("#type").selectOption("all");
+  await expect(rows(page).first()).toBeVisible();
+  expect(await rising()).toBe(0);
+  await page.locator("#flt").click();
+  expect(await moving(page)).toBeGreaterThan(0);
 });
