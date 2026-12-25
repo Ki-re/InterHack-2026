@@ -1,47 +1,59 @@
 import type { ReactNode } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { createBrowserRouter, createRoutesFromElements, Navigate, Route, RouterProvider } from "react-router-dom";
 
 import { useAuth } from "@/auth/auth-context";
 import { AppLayout } from "@/components/layout/AppLayout";
+import { Stage } from "@/components/shell/Stage";
 import { AgentProvider } from "@/contexts/AgentContext";
 import { DemoModeProvider } from "@/contexts/DemoModeContext";
 import { LanguageProvider, useTranslation } from "@/contexts/LanguageContext";
+import { watchHistory } from "@/lib/navigate";
 import { Dashboard } from "@/pages/Dashboard";
 import { Landing } from "@/pages/Landing";
 import { Login } from "@/pages/Login";
 import { RegionalDashboard } from "@/pages/RegionalDashboard";
 
+watchHistory();
+
+const router = createBrowserRouter(
+  createRoutesFromElements(
+    <Route
+      element={
+        <LanguageProvider>
+          <DemoModeProvider>
+            <AgentProvider>
+              <Stage />
+            </AgentProvider>
+          </DemoModeProvider>
+        </LanguageProvider>
+      }
+    >
+      <Route path="/" element={<Landing />} />
+      <Route
+        path="/login"
+        element={
+          <PublicOnlyRoute>
+            <Login />
+          </PublicOnlyRoute>
+        }
+      />
+      <Route
+        element={
+          <ProtectedRoute>
+            <AppLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/regional-dashboard" element={<RegionalDashboard />} />
+      </Route>
+      <Route path="*" element={<FallbackRedirect />} />
+    </Route>,
+  ),
+);
+
 export function App() {
-  return (
-    <LanguageProvider>
-      <DemoModeProvider>
-        <AgentProvider>
-          <Routes>
-            <Route path="/" element={<Landing />} />
-            <Route
-              path="/login"
-              element={
-                <PublicOnlyRoute>
-                  <Login />
-                </PublicOnlyRoute>
-              }
-            />
-            <Route
-              element={
-                <ProtectedRoute>
-                  <AppLayout />
-                </ProtectedRoute>
-              }
-            >
-              <Route path="/dashboard" element={<Dashboard />} />
-              <Route path="/regional-dashboard" element={<RegionalDashboard />} />
-            </Route>
-            <Route path="*" element={<FallbackRedirect />} />
-          </Routes>
-        </AgentProvider>
-      </DemoModeProvider>
-    </LanguageProvider>
-  );
+  return <RouterProvider router={router} />;
 }
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
