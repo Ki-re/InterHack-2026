@@ -43,6 +43,8 @@ class AlertExecution(CamelModel):
     due_at: datetime
     attended_at: datetime | None
     dismissed_at: datetime | None
+    last_order_date: str | None = None
+    predicted_next_purchase: str | None = None
 
 
 class ClientExecution(CamelModel):
@@ -50,6 +52,7 @@ class ClientExecution(CamelModel):
     name: str
     customer_value: str
     segment: str
+    cod_ccaa: str | None = None
     kpis: ExecutionKpis
     alerts: list[AlertExecution]
 
@@ -102,3 +105,4 @@ class RegionalDashboardResponse(CamelModel):
     kpis: ExecutionKpis
     regions: list[RegionSummary]
     underperformers: list[Underperformer]
+    reference_date: str | None = None

@@ -1,61 +1,203 @@
-import type { ReactNode } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import {
+  createBrowserRouter,
+  createRoutesFromElements,
+  matchPath,
+  Navigate,
+  Outlet,
+  Route,
+  RouterProvider,
+  useLocation,
+  useParams,
+} from "react-router-dom";
 
 import { useAuth } from "@/auth/auth-context";
-import { AppLayout } from "@/components/layout/AppLayout";
-import { AgentProvider } from "@/contexts/AgentContext";
+import { NotificationBell } from "@/components/NotificationBell";
+import { AppShell } from "@/components/shell/AppShell";
+import { Bell } from "@/components/shell/Header";
+import { Stage } from "@/components/shell/Stage";
+import { AgentProvider, useAgent } from "@/contexts/AgentContext";
 import { DemoModeProvider } from "@/contexts/DemoModeContext";
 import { LanguageProvider, useTranslation } from "@/contexts/LanguageContext";
+import { DemoWorkspace } from "@/demo/DemoWorkspace";
+import { useDemoRole } from "@/demo/session";
+import { useGo, watchHistory } from "@/lib/navigate";
+import { AlertList, type ListMemory } from "@/pages/AlertList";
 import { Dashboard } from "@/pages/Dashboard";
+import { DemoStub, ScreenStub } from "@/pages/DemoStub";
 import { Landing } from "@/pages/Landing";
 import { Login } from "@/pages/Login";
 import { RegionalDashboard } from "@/pages/RegionalDashboard";
+import { RealWorkspace } from "@/workspace/RealWorkspace";
+import { useWorkspace } from "@/workspace/WorkspaceContext";
+
+watchHistory();
+
+const router = createBrowserRouter(
+  createRoutesFromElements(
+    <Route
+      element={
+        <LanguageProvider>
+          <Stage />
+        </LanguageProvider>
+      }
+    >
+      <Route path="/" element={<Landing />} />
+      <Route path="/demo" element={<DemoStub />} />
+      <Route
+        path="/login"
+        element={
+          <PublicOnlyRoute>
+            <Login />
+          </PublicOnlyRoute>
+        }
+      />
+      <Route element={<SessionLayout />}>
+        <Route path="/dashboard" element={<Screen page={<AlertList />} old={<Dashboard />} />} />
+        <Route path="/dashboard/alerts/:alertId" element={<Screen page={<AlertStub />} old={<FallbackRedirect />} />} />
+        <Route
+          path="/assistant"
+          element={<Screen page={<ScreenStub title="notification.title" />} old={<FallbackRedirect />} />}
+        />
+        <Route
+          path="/regional-dashboard"
+          element={<Screen page={<ScreenStub title="app.regional_dashboard" />} old={<RegionalDashboard />} />}
+        />
+      </Route>
+      <Route path="*" element={<FallbackRedirect />} />
+    </Route>,
+  ),
+);
 
 export function App() {
-  return (
-    <LanguageProvider>
-      <DemoModeProvider>
-        <AgentProvider>
-          <Routes>
-            <Route path="/" element={<Landing />} />
-            <Route
-              path="/login"
-              element={
-                <PublicOnlyRoute>
-                  <Login />
-                </PublicOnlyRoute>
-              }
-            />
-            <Route
-              element={
-                <ProtectedRoute>
-                  <AppLayout />
-                </ProtectedRoute>
-              }
-            >
-              <Route path="/dashboard" element={<Dashboard />} />
-              <Route path="/regional-dashboard" element={<RegionalDashboard />} />
-            </Route>
-            <Route path="*" element={<FallbackRedirect />} />
-          </Routes>
-        </AgentProvider>
-      </DemoModeProvider>
-    </LanguageProvider>
-  );
+  return <RouterProvider router={router} />;
 }
 
-function ProtectedRoute({ children }: { children: ReactNode }) {
+/** Only on this branch: a test reaches the new pages with a signed-in session. T22b removes it. */
+function isPreview() {
+  try {
+    return sessionStorage.getItem("keepinibsa.preview") === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** The inner screens, for a demo or a stored session. A demo wins. */
+function SessionLayout() {
+  const demo = useDemoRole();
   const { isLoading, user } = useAuth();
+  const area = useLocation().pathname.startsWith("/regional") ? "regional" : "delegate";
+
+  if (demo) {
+    return (
+      <DemoWorkspace area={area}>
+        <WorkspaceShell />
+      </DemoWorkspace>
+    );
+  }
 
   if (isLoading) {
     return <AuthLoading />;
   }
 
   if (!user) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/demo" replace />;
   }
 
-  return children;
+  if (isPreview()) {
+    return (
+      <RealWorkspace area={area}>
+        <WorkspaceShell />
+      </RealWorkspace>
+    );
+  }
+
+  return (
+    <DemoModeProvider>
+      <AgentProvider>
+        <OldShell />
+      </AgentProvider>
+    </DemoModeProvider>
+  );
+}
+
+function WorkspaceShell() {
+  const { t } = useTranslation();
+  const { mode, role, org, delegateId, newDelegate, notices, leave } = useWorkspace();
+  const regional = role === "regional";
+  const delegate = delegateId === newDelegate?.id ? newDelegate : org.delegates.find((d) => d.id === delegateId);
+  // What the list keeps while the other screens are open. This effect runs after those of the page
+  // inside, so the list still reads the screen it comes from.
+  const { pathname } = useLocation();
+  const list = useRef<ListMemory>({ tab: "now", more: false }).current;
+  useLayoutEffect(() => {
+    list.from = pathname;
+    list.cur = matchPath("/dashboard/alerts/:alertId", pathname)?.params.alertId ?? list.cur;
+  }, [list, pathname]);
+
+  return (
+    <AppShell
+      role={role}
+      mode={mode}
+      label={regional ? t("app.regional_dashboard") : (delegate?.name ?? "")}
+      onExit={leave}
+      bell={regional ? null : <Bell unread={notices.filter((n) => n.unread).length} />}
+      className={pathname === "/dashboard" ? "dash" : undefined}
+    >
+      <Outlet context={list} />
+    </AppShell>
+  );
+}
+
+/** The shell around the old pages, which have no workspace: the old bell keeps the one poll. */
+function OldShell() {
+  const { t } = useTranslation();
+  const { logout, user } = useAuth();
+  const { selectedAgentId } = useAgent();
+  const go = useGo();
+  const regional = user?.role === "regional_manager";
+  // As in the workspaces: sign out once these screens are gone. Signing out first would let their
+  // guard send the visitor to /demo, not to the landing page.
+  const leaving = useRef(false);
+  const signOut = useRef(logout);
+  signOut.current = logout;
+  useEffect(
+    () => () => {
+      if (leaving.current) signOut.current();
+    },
+    [],
+  );
+
+  return (
+    <AppShell
+      role={regional ? "regional" : "delegate"}
+      mode="real"
+      label={t(regional ? "app.regional_dashboard" : "login.role_selector.delegate")}
+      onExit={() => {
+        leaving.current = true;
+        go("/");
+      }}
+      bell={regional ? null : <NotificationBell agentId={selectedAgentId} />}
+      // the old dialogs are fixed boxes: a named view would keep them under the header and the bar
+      className="[view-transition-name:none]"
+    >
+      <div className="mx-auto max-w-[1440px] pb-6">
+        <Outlet />
+      </div>
+    </AppShell>
+  );
+}
+
+function Screen({ page, old }: { page: ReactNode; old: ReactNode }) {
+  const demo = useDemoRole();
+  return demo || isPreview() ? page : old;
+}
+
+/** Placeholder until T16. */
+function AlertStub() {
+  const { alertId } = useParams();
+  const { alerts } = useWorkspace();
+  return <h1 className="h1">{alerts.find((a) => a.id === alertId)?.clinicName}</h1>;
 }
 
 function PublicOnlyRoute({ children }: { children: ReactNode }) {
@@ -73,7 +215,12 @@ function PublicOnlyRoute({ children }: { children: ReactNode }) {
 }
 
 function FallbackRedirect() {
+  const demo = useDemoRole();
   const { isLoading, user } = useAuth();
+
+  if (demo) {
+    return <Navigate to={demo === "regional" ? "/regional-dashboard" : "/dashboard"} replace />;
+  }
 
   if (isLoading) {
     return <AuthLoading />;

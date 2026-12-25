@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import get_settings
+from app.core.config import get_settings, jwt_secret_is_weak
 from app.db import get_session
 from app.models.user import User
 
@@ -162,6 +162,24 @@ async def get_current_user(
         raise _credentials_exception()
 
     return user
+
+
+async def providers_allowed(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> bool:
+    """True only for a request that may spend provider money; anything else is demo."""
+    settings = get_settings()
+    # The flag goes first: with it off, no database is needed.
+    if not settings.external_providers_enabled:
+        return False
+    if jwt_secret_is_weak(settings.jwt_secret_key):
+        return False
+    try:
+        await get_current_user(credentials, session)
+    except HTTPException:
+        return False
+    return True
 
 
 def _password_digest(password: str, salt: str, iterations: int) -> str:
