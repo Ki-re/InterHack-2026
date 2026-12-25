@@ -28,7 +28,7 @@ function calendarDay(value: unknown): Date | null {
 }
 
 /** A timestamp in ms. The server's database drops the zone, and those times are UTC. */
-function instant(value: string | null | undefined): number | null {
+export function instant(value: string | null | undefined): number | null {
   if (!value) return null;
   const ms = Date.parse(/[T ][\d:.]+$/.test(value) ? `${value}Z` : value);
   return Number.isNaN(ms) ? null : ms;

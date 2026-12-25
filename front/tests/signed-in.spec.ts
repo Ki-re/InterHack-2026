@@ -168,3 +168,33 @@ test("the mock can fail, be empty, never answer, and lets nothing out", async ({
   expect(await ask("https://outside.invalid/api/agents")).toBe("TypeError");
   expect(api.outside).toEqual(["https://outside.invalid/api/agents"]);
 });
+
+// The new pages, reached with the branch's preview switch until T22b.
+const delegateGets = (id: number) => ["GET /agents", `GET /alerts?agent_id=${id}`, `GET /notifications?agent_id=${id}`];
+
+const previews = [
+  { path: "/dashboard", stored: null, gets: delegateGets(1) },
+  { path: "/dashboard", stored: "2", gets: delegateGets(2) },
+  { path: "/dashboard", stored: "99", gets: delegateGets(1) }, // not a delegate: the first one
+  { path: "/regional-dashboard", stored: null, gets: ["GET /regional-dashboard"] },
+];
+
+for (const role of ["sales_delegate", "regional_manager"] as const) {
+  for (const { path, stored, gets } of previews) {
+    test(`preview: a ${role} on ${path}, stored delegate ${stored}, only reads`, async ({ page, baseURL }) => {
+      const api = await mockApi(page, baseURL!);
+      await seedSession(page, role);
+      await page.addInitScript((id) => {
+        sessionStorage.setItem("keepinibsa.preview", "1");
+        if (id) sessionStorage.setItem("keepinibsa.delegate", id);
+      }, stored);
+      const sent = () => api.requests.map((r) => `${r.method} ${r.path}`).sort();
+      await page.goto(path);
+
+      await expect.poll(sent).toEqual([...gets].sort());
+      await page.waitForLoadState("networkidle");
+      expect(sent()).toEqual([...gets].sort());
+      expect(api.outside).toEqual([]);
+    });
+  }
+}

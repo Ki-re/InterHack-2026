@@ -23,6 +23,7 @@ import { DemoStub, ScreenStub } from "@/pages/DemoStub";
 import { Landing } from "@/pages/Landing";
 import { Login } from "@/pages/Login";
 import { RegionalDashboard } from "@/pages/RegionalDashboard";
+import { RealWorkspace } from "@/workspace/RealWorkspace";
 
 watchHistory();
 
@@ -93,7 +94,11 @@ function SessionLayout() {
   signedIn.current = true;
 
   if (isPreview()) {
-    return <Outlet />;
+    return (
+      <RealWorkspace area={area}>
+        <Outlet />
+      </RealWorkspace>
+    );
   }
 
   return (
