@@ -80,8 +80,8 @@ test("the history is newest first, and its newest entry is the handled date", ()
         { id: "i", handledBy: "other" as const, keepOpen: false, submittedAt: "2025-12-10T09:00:00" },
       ],
       events: [
-        { id: "e1", type: "reopened" as const, timestamp: "2025-12-15T09:00:00" },
         { id: "e2", type: "closed" as const, timestamp: "2025-12-20T09:00:00" },
+        { id: "e1", type: "reopened" as const, timestamp: "2025-12-15T09:00:00" },
       ],
     },
   ];
