@@ -78,6 +78,7 @@
 - Frontend tests: `npm test` (Playwright, bundled headless shell, production build previewed on 4411); `.github/workflows/checks.yml` runs front and backend checks on pull requests. `tests/support/api.ts` mocks `/api` with invented rows and aborts requests to other origins (every browser test uses it); `tests/signed-in.spec.ts` pins signed-in behaviour and drives the screens only through `tests/support/flows.ts`.
 - Frontend styles: `front/src/styles/design.css` (generated from the approved design) holds tokens and classes; `index.css` only imports it and maps the old colour names, so the old pages look off until rebuilt. Onest font is bundled, `ui/icon.tsx` has the design's icons, `ui/button.tsx` uses the `btn` classes, `lib/motion.ts` sets `html.motion` and `html.live`.
 - Frontend texts: the design's strings are under the `ui` key of `front/src/locales/{ca,es,en}.json`. `t()` uses `lib/format.ts` (typographic apostrophes and ellipses in the text, never in inserted values); `ui/rich.tsx` renders `*text*` as bold.
+- Frontend domain: `front/src/domain/` holds the model both sessions share (`types.ts`), dates, alert sentences as keys and values (`sentences.ts`) and the KPI formula (`kpis.ts`, pinned by `back/tests/kpi_vectors.json`). No screen uses it yet.
 
 ## Broken / Incomplete
 - Host `front/npm run typecheck` cannot find `tsc` if not in path; Docker typecheck or local `npm run typecheck` (if tsc installed) works.
