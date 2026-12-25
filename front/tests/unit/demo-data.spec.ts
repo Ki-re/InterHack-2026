@@ -348,10 +348,12 @@ test("notices and answers are new on each call, and generated data is not shared
   changed.kpis.score = 0;
   expect(first()).toEqual(before);
 
+  const snapshot = structuredClone(alerts);
   const generated = mine.filter((a) => Number(a.id) >= 100 && a.status === "attended");
   generated[0].history[0].parts[0].key = "changed";
   expect(generated[1].history[0].parts[0].key).toBe("changelog.phone");
-  expect(demoAlerts(ca)).toEqual(alerts);
+  expect(alerts).toEqual(snapshot);
+  expect(demoAlerts(ca)).toEqual(snapshot);
 });
 
 test("the table of communities (T09b)", () => {
