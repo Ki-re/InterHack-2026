@@ -243,18 +243,19 @@ for (const [width, height] of [[390, 844], [1440, 900], [1366, 650], [844, 390]]
           ),
       );
     const moves = [
-      { path: /\/assistant$/, move: () => bell(page).click() },
-      { path: /\/dashboard$/, move: () => page.goBack() },
-      { path: /\/assistant$/, move: () => page.goForward() },
+      { title: "Notificacions", move: () => bell(page).click() },
+      { title: "Alertes", move: () => page.goBack() },
+      { title: "Notificacions", move: () => page.goForward() },
     ];
-    for (const { path, move } of moves) {
+    for (const { title, move } of moves) {
       await page.evaluate(() => {
         window.scrollTo(0, 300);
         document.querySelector("#main")!.scrollTo(0, 300);
       });
       expect(Math.max(...(await places()))).toBeGreaterThan(200);
       await move();
-      await expect(page).toHaveURL(path);
+      // the title is set in the same commit as the scroll; the URL changes before it
+      await expect(page).toHaveTitle(`${title}, KeepInibsa`);
       expect(await places()).toEqual([0, 0]);
     }
   });
