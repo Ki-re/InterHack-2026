@@ -53,11 +53,16 @@ export function kpisOf(alerts: Alert[], round: Round, responseHours: number | nu
   return { ...scoreCounts(counts, round), churn: Math.round(churn) };
 }
 
-/** Mean hours until attended, to one decimal; null if no attended alert has them. */
-export function meanResponseHours(alerts: Alert[], round: Round): number | null {
+/**
+ * Mean hours until attended, to one decimal; null if no attended alert has them. Rounded as
+ * Python's `round(x, 1)` on the server: by the exact binary value, and an exact tie to even.
+ */
+export function meanResponseHours(alerts: Alert[]): number | null {
   const hours = alerts.flatMap((a) =>
     a.status === "attended" && a.responseHours != null ? [a.responseHours] : [],
   );
   if (!hours.length) return null;
-  return round((hours.reduce((sum, h) => sum + h, 0) / hours.length) * 10) / 10;
+  const mean = hours.reduce((sum, h) => sum + h, 0) / hours.length;
+  // the only ties a float can hold are x.25 and x.75: odd multiples of a quarter
+  return Math.abs((mean * 4) % 2) === 1 ? halfEven(mean * 10) / 10 : Number(mean.toFixed(1));
 }

@@ -72,7 +72,7 @@ const ids = (list: { id: string }[]) => list.map((x) => x.id);
 
 function figures(level: Level) {
   const list = alertsOf(level, org, alerts);
-  const { total, score } = kpisOf(list, halfEven, meanResponseHours(list, halfEven));
+  const { total, score } = kpisOf(list, halfEven, meanResponseHours(list));
   return { total, score };
 }
 

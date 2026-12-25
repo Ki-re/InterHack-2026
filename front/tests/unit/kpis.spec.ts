@@ -97,11 +97,18 @@ test("an empty list", () => {
     score: 0,
     churn: 0,
   });
-  expect(meanResponseHours([], halfEven)).toBeNull();
+  expect(meanResponseHours([])).toBeNull();
 });
 
 test("the mean response time counts attended alerts with hours, to one decimal", () => {
   const attended = (responseHours: number | null) => alert({ status: "attended", responseHours });
   const list = [attended(1), attended(1), attended(2), attended(null), alert({ responseHours: 90 })];
-  expect(meanResponseHours(list, halfEven)).toBe(1.3);
+  expect(meanResponseHours(list)).toBe(1.3);
+});
+
+test("one decimal as Python rounds it: by the exact value, a tie to even", () => {
+  const mean = (...hours: number[]) =>
+    meanResponseHours(hours.map((h) => alert({ status: "attended", responseHours: h })));
+  expect([0.15, 0.35, 0.25, 0.75].map((h) => mean(h))).toEqual([0.1, 0.3, 0.2, 0.8]);
+  expect(mean(1, 1, 2)).toBe(1.3);
 });
