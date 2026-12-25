@@ -2,6 +2,7 @@ import { createContext, useContext, useState, ReactNode, useEffect } from "react
 import ca from "../locales/ca.json";
 import en from "../locales/en.json";
 import es from "../locales/es.json";
+import { format } from "../lib/format";
 
 export type Language = "ca" | "es" | "en";
 type Translations = typeof ca;
@@ -32,24 +33,14 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   }, [language]);
 
   const t = (path: string, params?: Record<string, string | number>): string => {
-    const keys = path.split(".");
-    let current: any = translations[language];
+    let current: unknown = translations[language];
 
-    for (const key of keys) {
-      if (current[key] === undefined) return path;
-      current = current[key];
+    for (const key of path.split(".")) {
+      if (typeof current !== "object" || current === null) return path;
+      current = (current as Record<string, unknown>)[key];
     }
 
-    if (typeof current !== "string") return path;
-
-    let result = current;
-    if (params) {
-      Object.entries(params).forEach(([key, value]) => {
-        result = result.replace(`{{${key}}}`, String(value));
-      });
-    }
-
-    return result;
+    return typeof current === "string" ? format(current, params) : path;
   };
 
   return (

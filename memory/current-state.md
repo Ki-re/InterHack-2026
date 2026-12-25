@@ -77,6 +77,7 @@
 - Notifications: the daily job keeps one unread row per unresolved alert (it refreshes the body, and adds a row only after a read, on a later day); `GET /notifications` returns the newest row per alert. Tests: `back/tests/test_notifications.py`.
 - Frontend tests: `npm test` (Playwright, bundled headless shell, production build previewed on 4411); `.github/workflows/checks.yml` runs front and backend checks on pull requests. `tests/support/api.ts` mocks `/api` with invented rows and aborts requests to other origins (every browser test uses it); `tests/signed-in.spec.ts` pins signed-in behaviour and drives the screens only through `tests/support/flows.ts`.
 - Frontend styles: `front/src/styles/design.css` (generated from the approved design) holds tokens and classes; `index.css` only imports it and maps the old colour names, so the old pages look off until rebuilt. Onest font is bundled, `ui/icon.tsx` has the design's icons, `ui/button.tsx` uses the `btn` classes, `lib/motion.ts` sets `html.motion` and `html.live`.
+- Frontend texts: the design's strings are under the `ui` key of `front/src/locales/{ca,es,en}.json`. `t()` uses `lib/format.ts` (typographic apostrophes and ellipses in the text, never in inserted values); `ui/rich.tsx` renders `*text*` as bold.
 
 ## Broken / Incomplete
 - Host `front/npm run typecheck` cannot find `tsc` if not in path; Docker typecheck or local `npm run typecheck` (if tsc installed) works.
