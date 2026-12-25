@@ -3,6 +3,7 @@ import ca from "../locales/ca.json";
 import en from "../locales/en.json";
 import es from "../locales/es.json";
 import { format } from "../lib/format";
+import { withStorage } from "../lib/storage";
 
 export type Language = "ca" | "es" | "en";
 type Translations = typeof ca;
@@ -23,12 +24,12 @@ function isLanguage(value: string | null): value is Language {
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState<Language>(() => {
-    const saved = localStorage.getItem("app_lang");
+    const saved = withStorage(() => localStorage.getItem("app_lang"));
     return isLanguage(saved) ? saved : "ca";
   });
 
   useEffect(() => {
-    localStorage.setItem("app_lang", language);
+    withStorage(() => localStorage.setItem("app_lang", language));
     document.documentElement.lang = language;
   }, [language]);
 

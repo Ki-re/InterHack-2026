@@ -200,3 +200,46 @@ for (const role of ["sales_delegate", "regional_manager"] as const) {
     });
   }
 }
+
+for (const role of ["sales_delegate", "regional_manager"] as const) {
+  test(`with site data blocked, a ${role} signs in and out`, async ({ page, baseURL }) => {
+    await mockApi(page, baseURL!);
+    await page.addInitScript(() => {
+      for (const name of ["localStorage", "sessionStorage"]) {
+        Object.defineProperty(window, name, {
+          get() {
+            throw new DOMException("blocked", "SecurityError");
+          },
+        });
+      }
+    });
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+
+    // no reload from here on: the session lives in React state only
+    await signIn(page, role);
+    await expect(page.locator(".demo")).toBeVisible();
+    await signOut(page);
+
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+}
+
+test("preview: signing out forgets the chosen delegate", async ({ page, baseURL }) => {
+  await mockApi(page, baseURL!);
+  await seedSession(page, "sales_delegate");
+  await page.goto("/login");
+  // not an init script: it would set the key again
+  await page.evaluate(() => {
+    sessionStorage.setItem("keepinibsa.preview", "1");
+    sessionStorage.setItem("keepinibsa.delegate", "2");
+  });
+  await page.goto("/dashboard");
+  await expect(page.locator(".hd .role")).toHaveText("Delegat de prova 2");
+
+  await signOut(page);
+  await expect(page).toHaveURL(/\/$/);
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem("keepinibsa.delegate"))).toBeNull();
+});

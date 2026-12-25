@@ -2,7 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { alertRows, blockOutside, mockApi } from "./support/api";
-import { SESSION_KEY, findAlert, findDelegate, seedSession, signIn, signOut, type Role } from "./support/flows";
+import { SESSION_KEY, chooseLanguage, findAlert, findDelegate, seedSession, signIn, signOut, type Role } from "./support/flows";
 
 const LABEL = "Mode demo:";
 const HOME = { delegate: "/dashboard", regional: "/regional-dashboard" };
@@ -28,6 +28,7 @@ async function watch(page: Page, baseURL: string) {
   const statics = ["document", "script", "stylesheet", "image", "font"];
   const isStatic = (url: string, method: string, type: string) =>
     new URL(url).origin === origin &&
+    new URL(url).search === "" && // an image address must not carry data out
     !new URL(url).pathname.startsWith("/api/") &&
     method === "GET" &&
     statics.includes(type);
@@ -95,9 +96,12 @@ test("a visitor uses the demo in both roles: nothing is sent, only the language 
   // The recorder is not blind.
   await page.evaluate(async () => {
     await fetch("/api/agents").catch(() => {});
+    const image = new Image();
+    image.src = "/favicon.svg?x=1"; // a static file, but its address carries data
+    await image.decode().catch(() => {});
     navigator.sendBeacon("/beacon", "x");
   });
-  await expect.poll(() => sent).toEqual(["GET /api/agents", "POST /beacon"]);
+  await expect.poll(() => sent).toEqual(["GET /api/agents", "GET /favicon.svg", "POST /beacon"]);
 });
 
 // the first notice: a `ui.*` text with a filled placeholder, through t() and format()
@@ -115,6 +119,37 @@ for (const [language, title] of [
   });
 }
 
+/** A browser that blocks site data: reading either storage throws. */
+const blockStorage = (page: Page) =>
+  page.addInitScript(() => {
+    for (const name of ["localStorage", "sessionStorage"]) {
+      Object.defineProperty(window, name, {
+        get() {
+          throw new DOMException("blocked", "SecurityError");
+        },
+      });
+    }
+  });
+
+for (const path of ["/", "/login"]) {
+  test(`with site data blocked, ${path} shows its heading`, async ({ page, baseURL }) => {
+    await watch(page, baseURL!);
+    await blockStorage(page);
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  });
+}
+
+test("with site data blocked, the demo changes its language", async ({ page, baseURL }) => {
+  await watch(page, baseURL!);
+  await blockStorage(page);
+  await enter(page, "delegate");
+  await expect(page.getByText(LABEL)).toBeVisible();
+  await chooseLanguage(page, "ES");
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await expect(page.locator(".demo")).toContainText("Modo demo:");
+});
+
 test("an unknown stored value is no demo, and blocked storage keeps the demo in memory", async ({ page, baseURL }) => {
   await watch(page, baseURL!);
   await page.goto("/demo");
@@ -122,13 +157,7 @@ test("an unknown stored value is no demo, and blocked storage keeps the demo in 
   await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/demo$/);
 
-  await page.addInitScript(() =>
-    Object.defineProperty(window, "sessionStorage", {
-      get() {
-        throw new DOMException("blocked", "SecurityError");
-      },
-    }),
-  );
+  await blockStorage(page);
   await enter(page, "delegate");
   await expect(page.getByText(LABEL)).toBeVisible();
   await leave(page);

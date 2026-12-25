@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { useTranslation } from "@/contexts/LanguageContext";
+import { withStorage } from "@/lib/storage";
 
 type DemoModeContextValue = {
   isDemoMode: boolean;
@@ -25,7 +26,7 @@ export function DemoModeProvider({ children }: { children: ReactNode }) {
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, "true");
+    withStorage(() => localStorage.setItem(STORAGE_KEY, "true"));
     return () => {
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
     };

@@ -80,8 +80,6 @@ function SessionLayout() {
   const demo = useDemoRole();
   const { isLoading, user } = useAuth();
   const area = useLocation().pathname.startsWith("/regional") ? "regional" : "delegate";
-  // Signing out from these screens goes to /login, also while this guard still sees the old path.
-  const signedIn = useRef(false);
 
   if (demo) {
     return (
@@ -96,9 +94,8 @@ function SessionLayout() {
   }
 
   if (!user) {
-    return <Navigate to={signedIn.current ? "/login" : "/demo"} replace />;
+    return <Navigate to="/demo" replace />;
   }
-  signedIn.current = true;
 
   if (isPreview()) {
     return (
@@ -144,7 +141,7 @@ function OldShell() {
   const go = useGo();
   const regional = user?.role === "regional_manager";
   // As in the workspaces: sign out once these screens are gone. Signing out first would let their
-  // guard send the visitor to /login, not to the landing page.
+  // guard send the visitor to /demo, not to the landing page.
   const leaving = useRef(false);
   const signOut = useRef(logout);
   signOut.current = logout;

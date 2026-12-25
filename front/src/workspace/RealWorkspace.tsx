@@ -10,6 +10,7 @@ import { useAgents } from "@/hooks/useAgents";
 import { useAlerts } from "@/hooks/useAlerts";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useGo } from "@/lib/navigate";
+import { withStorage } from "@/lib/storage";
 import type { Notification } from "@/types/notifications";
 
 import { alertsWeekAgo, delegateData, instant, realKpis, regionalData, type RealData } from "./adapters";
@@ -78,13 +79,15 @@ export function RealWorkspace({ area, children }: { area: Workspace["role"]; chi
   const { logout } = useAuth();
   const go = useGo();
   // As in the demo: sign out once these screens are gone. Signing out first would let their guard
-  // send the visitor to /login, not to the landing page.
+  // send the visitor to /demo, not to the landing page.
   const leaving = useRef(false);
   const signOut = useRef(logout);
   signOut.current = logout;
   useEffect(
     () => () => {
-      if (leaving.current) signOut.current();
+      if (!leaving.current) return;
+      signOut.current();
+      withStorage(() => sessionStorage.removeItem(DELEGATE_KEY));
     },
     [],
   );

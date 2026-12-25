@@ -7,6 +7,8 @@ import {
   type ReactNode,
 } from "react";
 
+import { withStorage } from "@/lib/storage";
+
 const STORAGE_KEY = "inibsa.salesDelegateSession";
 
 export type UserRole = "sales_delegate" | "regional_manager";
@@ -41,7 +43,7 @@ type AuthContextValue = {
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 function readStoredSession(): StoredSession | null {
-  const rawSession = localStorage.getItem(STORAGE_KEY);
+  const rawSession = withStorage(() => localStorage.getItem(STORAGE_KEY));
 
   if (!rawSession) {
     return null;
@@ -58,7 +60,7 @@ function readStoredSession(): StoredSession | null {
       },
     };
   } catch {
-    localStorage.removeItem(STORAGE_KEY);
+    withStorage(() => localStorage.removeItem(STORAGE_KEY));
     return null;
   }
 }
@@ -83,7 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user: nextUser,
     };
 
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSession));
+    withStorage(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSession)));
     setToken(nextSession.token);
     setUser(nextSession.user);
   }, []);
@@ -113,7 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(() => {
-    localStorage.removeItem(STORAGE_KEY);
+    withStorage(() => localStorage.removeItem(STORAGE_KEY));
     setToken(null);
     setUser(null);
   }, []);

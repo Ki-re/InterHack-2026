@@ -41,15 +41,26 @@ function locate(from: string, specifier: string): string | null {
   return found;
 }
 
+/** The files of a folder under src/, or one file. */
+function sources(root: string): string[] {
+  const path = join(SRC, root);
+  if (statSync(path).isFile()) return [path];
+  return readdirSync(path, { recursive: true, encoding: "utf8" })
+    .filter((file) => /\.tsx?$/.test(file))
+    .map((file) => join(path, file));
+}
+
+/** The app files that a file imports. */
+function imports(file: string): string[] {
+  return ts
+    .preProcessFile(readFileSync(file, "utf8"), true, true)
+    .importedFiles.map(({ fileName }) => locate(file, fileName))
+    .filter((target) => target !== null);
+}
+
 /** What breaks the rule in the files under `roots` and in those they import. */
 function violations(roots: string[], skip: string[]) {
-  const queue = roots.flatMap((root) => {
-    const path = join(SRC, root);
-    if (statSync(path).isFile()) return [path];
-    return readdirSync(path, { recursive: true, encoding: "utf8" })
-      .filter((file) => /\.tsx?$/.test(file))
-      .map((file) => join(path, file));
-  });
+  const queue = roots.flatMap(sources);
   const seen = new Set<string>();
   const found: string[] = [];
   for (const file of queue) {
@@ -58,10 +69,7 @@ function violations(roots: string[], skip: string[]) {
     const source = readFileSync(file, "utf8");
     if (name(file).startsWith("api/")) found.push(`${name(file)} is reached`);
     if (NETWORK.test(source)) found.push(`${name(file)} talks to the network`);
-    for (const { fileName } of ts.preProcessFile(source, true, true).importedFiles) {
-      const target = locate(file, fileName);
-      if (target) queue.push(target);
-    }
+    queue.push(...imports(file));
   }
   return { seen: [...seen].map(name), found };
 }
@@ -78,4 +86,34 @@ test("the check sees an old screen that calls the API", () => {
   const { found } = violations(["pages/Dashboard.tsx"], []);
   expect(found).toContain("api/client.ts is reached");
   expect(found).toContain("api/client.ts talks to the network");
+});
+
+// The other direction: nothing invented reaches a signed-in session.
+/** Imports of demo/ from outside it. A task that needs a new one adds it here by name. */
+const DEMO_IMPORTS = [
+  "App.tsx > demo/DemoWorkspace.tsx",
+  "App.tsx > demo/session.ts",
+  "pages/DemoStub.tsx > demo/session.ts",
+  "pages/Login.tsx > demo/session.ts",
+];
+
+test("nothing that only a signed-in session uses reaches demo/", () => {
+  const { seen } = violations(["workspace", "api", "auth", "hooks", "pages/Dashboard.tsx", "pages/RegionalDashboard.tsx"], []);
+  expect(seen).toContain("workspace/RealWorkspace.tsx");
+  expect(seen.filter((file) => file.startsWith("demo/"))).toEqual([]);
+});
+
+test("only the named files import demo/", () => {
+  const found = sources("").flatMap((file) =>
+    name(file).startsWith("demo/")
+      ? []
+      : imports(file)
+          .filter((target) => name(target).startsWith("demo/"))
+          .map((target) => `${name(file)} > ${name(target)}`),
+  );
+  expect(found.sort()).toEqual([...DEMO_IMPORTS].sort());
+});
+
+test("domain/ and demo/ reach no network code, without any exception", () => {
+  expect(violations(["domain", "demo"], []).found).toEqual([]);
 });
