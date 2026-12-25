@@ -194,6 +194,8 @@ for (const role of ["sales_delegate", "regional_manager"] as const) {
       await expect.poll(sent).toEqual([...gets].sort());
       await page.waitForLoadState("networkidle");
       expect(sent()).toEqual([...gets].sort());
+      // the workspace took the data without throwing: the screen is still there
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       expect(api.outside).toEqual([]);
     });
   }
