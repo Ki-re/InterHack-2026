@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { direction, endEntrance, entrance } from "@/lib/navigate";
+import { direction, endEntrance, entrance, transitions } from "@/lib/navigate";
 
 import { mockApi } from "./support/api";
 
@@ -29,6 +29,12 @@ test("the entrance is for a change of screen, and is marked on the way back from
   expect(entrance("/dashboard", "/dashboard/alerts/1")).toBe("");
   expect(entrance("/dashboard/alerts/1", "/dashboard")).toBe("back");
   expect(entrance("/dashboard/alerts/1", "/assistant/1")).toBe("");
+});
+
+test("a view transition needs motion and a new history entry", () => {
+  expect(transitions(false, true)).toBe(true);
+  expect(transitions(true, true)).toBe(false);
+  expect(transitions(false, false)).toBe(false);
 });
 
 test("Back and Forward work and set the direction, without a transition under reduced motion", async ({ page, baseURL }) => {
@@ -62,6 +68,7 @@ test("Back and Forward work and set the direction, without a transition under re
   await expect(root(page)).toHaveAttribute("data-dir", "fwd");
   await expect(app(page)).toHaveAttribute("data-enter", "");
 
+  // Nothing calls go() yet, so this cannot fail before T26. The gate itself is tested above.
   await expect(root(page)).not.toHaveAttribute("data-transitioned");
 });
 

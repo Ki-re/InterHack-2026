@@ -46,6 +46,11 @@ export function watchHistory() {
   });
 }
 
+/** Whether `go()` runs a view transition: not for a replaced entry, not under reduced motion. */
+export function transitions(replace: boolean, motion: boolean) {
+  return !replace && motion;
+}
+
 export type GoOptions = { dir?: Dir; morph?: boolean; replace?: boolean };
 
 export function useGo() {
@@ -57,7 +62,7 @@ export function useGo() {
       root.dataset.dir = dir ?? direction(window.location.pathname, target);
       const motion = root.classList.contains("motion");
       root.classList.toggle("mor", morph && motion);
-      void navigate(to, { replace, viewTransition: !replace && motion });
+      void navigate(to, { replace, viewTransition: transitions(replace, motion) });
     },
     [navigate],
   );
