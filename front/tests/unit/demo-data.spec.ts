@@ -113,12 +113,13 @@ test("each call gives its own data", () => {
   const orgAgain = demoOrg(ca);
   expect(again).toEqual(alerts);
   expect(orgAgain).toEqual(org);
+  const before = structuredClone({ alerts, org });
   again[0].history[0].parts[0].key = "changed";
   again[0].orders!.push(0);
   again[0].type.kind = "combined";
   orgAgain.delegates[0].name = "changed";
-  expect(demoAlerts(ca)).toEqual(alerts);
-  expect(demoOrg(ca)).toEqual(org);
+  expect({ alerts, org }).toEqual(before);
+  expect({ alerts: demoAlerts(ca), org: demoOrg(ca) }).toEqual(before);
 });
 
 test("the demo does not reach the API", () => {
