@@ -71,6 +71,29 @@ test("a handled date: dismissedAt alone, or none at all", () => {
   expect(lead(attended)).toEqual({ key: "dashboard.table.row.attended", params: {} });
 });
 
+test("the history is newest first, and its newest entry is the handled date", () => {
+  const rows = [
+    {
+      ...alertRows[1][0],
+      status: "attended" as const,
+      interactions: [
+        { id: "i", handledBy: "other" as const, keepOpen: false, submittedAt: "2025-12-10T09:00:00" },
+      ],
+      events: [
+        { id: "e1", type: "reopened" as const, timestamp: "2025-12-15T09:00:00" },
+        { id: "e2", type: "closed" as const, timestamp: "2025-12-20T09:00:00" },
+      ],
+    },
+  ];
+  const [alert] = delegateData(rows, agentRows, "1", NOW).alerts;
+  expect(alert.history.map((h) => [h.day, h.parts[0].key])).toEqual([
+    [-9, "changelog.event_closed"],
+    [-14, "changelog.event_reopened"],
+    [-19, "changelog.other"],
+  ]);
+  expect(lead(alert)?.params).toEqual({ date: { day: -9 } });
+});
+
 test("an empty list, and the real date when no alert says where the data stops", () => {
   expect(delegate(3)).toMatchObject({ alerts: [], today: NOW, referenceDate: undefined });
 });
@@ -83,6 +106,12 @@ test("the reference date is an ISO date or date-time; anything else is missing",
   };
   const day = new Date(2025, 11, 29, 12);
   expect(reference("2025-12-29")).toEqual(day);
+  // the latest of all the rows, wherever it is
+  const dated = ["2025-12-01", "2025-12-29", "2025-12-15"].map((date) => ({
+    ...alertRows[1][0],
+    alertContextJson: JSON.stringify({ inference_reference_date: date }),
+  }));
+  expect(delegateData(dated, agentRows, "1", NOW).referenceDate).toEqual(day);
   expect(reference("2025-12-29T23:30:00")).toEqual(day);
   expect(reference("2025-12-29 00:00:00.123456+00:00")).toEqual(day);
   for (const bad of ["29/12/2025", "2025-13-01", "2025-02-30", "2025-12-29x", "", 2025, null]) {
@@ -97,6 +126,17 @@ test("without a reference date the regional offsets count from now", () => {
   expect(data.today).toEqual(NOW);
   expect(data.referenceDate).toBeUndefined();
   expect(data.alerts[0].expected).toBe(daysBetween(NOW, new Date(2025, 6, 15)));
+});
+
+test("regional offsets count from the reference date; handled alerts keep their date", () => {
+  const { alerts, today } = regionalData(regionalResponse, NOW);
+  expect(today).toEqual(new Date(2025, 11, 29, 12));
+  const byId = (id: string) => alerts.find((a) => a.id === id)!;
+  expect(byId("1009")).toMatchObject({ expected: -537, lastOrder: -582 });
+  expect(byId("1002").history).toEqual([{ day: -17, parts: [{ key: "changelog.event_closed" }] }]);
+  expect(byId("1006").history).toEqual([
+    { day: -18, parts: [{ key: "changelog.event_dismissed" }] },
+  ]);
 });
 
 /** The KPI block of a list under the names of the API. */
@@ -176,9 +216,17 @@ test("times without a zone are UTC, as the server's database hands them out", ()
     { createdAt: "2026-05-01T09:00:00", dueAt: "2026-05-12T09:30:00" },
     { status: "attended", createdAt: "2026-05-01T09:00:00", attendedAt: "2026-05-01T21:00:00Z" },
   ]);
-  const [due, open, attended] = regionalData(response, NOW).alerts;
-  expect([due.overdue, open.overdue]).toEqual([true, false]);
-  expect(attended.responseHours).toBe(12);
+  // a zone other than UTC, so that this can fail on a UTC runner too
+  const zone = process.env.TZ;
+  process.env.TZ = "Europe/Madrid";
+  try {
+    const [due, open, attended] = regionalData(response, NOW).alerts;
+    expect([due.overdue, open.overdue]).toEqual([true, false]);
+    expect(attended.responseHours).toBe(12);
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
 });
 
 test("a week ago", () => {
@@ -193,6 +241,7 @@ test("a week ago", () => {
     { ...old, id: 5, dueAt: at(8) },
     { ...old, id: 6, status: "attended", attendedAt: at(10) },
     { ...old, id: 7, status: "attended" }, // handled, when unknown: still handled
+    { ...old, id: 8, status: "dismissed", dismissedAt: at(2) },
   ]);
   const before = alertsWeekAgo(response, NOW);
   expect(before.map((a) => [a.id, a.status, a.overdue, a.responseHours])).toEqual([
@@ -202,6 +251,7 @@ test("a week ago", () => {
     ["5", "pending", true, null],
     ["6", "attended", false, 240],
     ["7", "attended", false, null],
+    ["8", "pending", false, null],
   ]);
   expect(before[0].history).toEqual([]);
   expect(regionalData(response, NOW).alerts[3].overdue).toBe(true);
