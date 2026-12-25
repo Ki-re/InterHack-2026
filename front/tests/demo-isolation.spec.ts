@@ -152,10 +152,10 @@ test("a stored session is untouched after entering and leaving the demo", async 
   await expect(await findAlert(page, alertRows[1][0].clientName)).toBeVisible();
   await expect(page.getByText(LABEL)).toHaveCount(0);
 
-  // signing out of the old screens still ends on the login page, not on the demo's
+  // signing out of the old screens ends on the landing page, not on the demo's
   await signOut(page);
-  await expect(page.getByRole("button", { name: /Entrar al/ })).toBeVisible();
-  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("heading", { level: 1, name: /KeepInibsa/ })).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
 });
 
 for (const role of ["regional_manager", "sales_delegate"] as Role[]) {

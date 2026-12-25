@@ -108,7 +108,8 @@ export async function markAllNoticesRead(page: Page) {
 }
 
 export async function chooseLanguage(page: Page, code: "CA" | "ES" | "EN") {
-  await page.getByRole("button", { name: code, exact: true }).click();
+  // the button's name is the language's own ("Español"), its text is the code
+  await page.getByRole("group", { name: "Idioma" }).getByText(code, { exact: true }).click();
 }
 
 export async function signOut(page: Page) {

@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import {
   createBrowserRouter,
   createRoutesFromElements,
@@ -10,20 +10,23 @@ import {
 } from "react-router-dom";
 
 import { useAuth } from "@/auth/auth-context";
-import { AppLayout } from "@/components/layout/AppLayout";
+import { NotificationBell } from "@/components/NotificationBell";
+import { AppShell } from "@/components/shell/AppShell";
+import { Bell } from "@/components/shell/Header";
 import { Stage } from "@/components/shell/Stage";
-import { AgentProvider } from "@/contexts/AgentContext";
+import { AgentProvider, useAgent } from "@/contexts/AgentContext";
 import { DemoModeProvider } from "@/contexts/DemoModeContext";
 import { LanguageProvider, useTranslation } from "@/contexts/LanguageContext";
 import { DemoWorkspace } from "@/demo/DemoWorkspace";
 import { useDemoRole } from "@/demo/session";
-import { watchHistory } from "@/lib/navigate";
+import { useGo, watchHistory } from "@/lib/navigate";
 import { Dashboard } from "@/pages/Dashboard";
 import { DemoStub, ScreenStub } from "@/pages/DemoStub";
 import { Landing } from "@/pages/Landing";
 import { Login } from "@/pages/Login";
 import { RegionalDashboard } from "@/pages/RegionalDashboard";
 import { RealWorkspace } from "@/workspace/RealWorkspace";
+import { useWorkspace } from "@/workspace/WorkspaceContext";
 
 watchHistory();
 
@@ -47,8 +50,12 @@ const router = createBrowserRouter(
         }
       />
       <Route element={<SessionLayout />}>
-        <Route path="/dashboard" element={<Screen area="delegate" old={<Dashboard />} />} />
-        <Route path="/regional-dashboard" element={<Screen area="regional" old={<RegionalDashboard />} />} />
+        <Route path="/dashboard" element={<Screen title="app.alerts" old={<Dashboard />} />} />
+        <Route path="/assistant" element={<Screen title="notification.title" old={<FallbackRedirect />} />} />
+        <Route
+          path="/regional-dashboard"
+          element={<Screen title="app.regional_dashboard" old={<RegionalDashboard />} />}
+        />
       </Route>
       <Route path="*" element={<FallbackRedirect />} />
     </Route>,
@@ -79,7 +86,7 @@ function SessionLayout() {
   if (demo) {
     return (
       <DemoWorkspace area={area}>
-        <Outlet />
+        <WorkspaceShell />
       </DemoWorkspace>
     );
   }
@@ -96,7 +103,7 @@ function SessionLayout() {
   if (isPreview()) {
     return (
       <RealWorkspace area={area}>
-        <Outlet />
+        <WorkspaceShell />
       </RealWorkspace>
     );
   }
@@ -104,15 +111,73 @@ function SessionLayout() {
   return (
     <DemoModeProvider>
       <AgentProvider>
-        <AppLayout />
+        <OldShell />
       </AgentProvider>
     </DemoModeProvider>
   );
 }
 
-function Screen({ area, old }: { area: "delegate" | "regional"; old: ReactNode }) {
+function WorkspaceShell() {
+  const { t } = useTranslation();
+  const { mode, role, org, delegateId, newDelegate, notices, leave } = useWorkspace();
+  const regional = role === "regional";
+  const delegate = delegateId === newDelegate?.id ? newDelegate : org.delegates.find((d) => d.id === delegateId);
+
+  return (
+    <AppShell
+      role={role}
+      mode={mode}
+      label={regional ? t("app.regional_dashboard") : (delegate?.name ?? "")}
+      onExit={leave}
+      bell={regional ? null : <Bell unread={notices.filter((n) => n.unread).length} />}
+    >
+      <Outlet />
+    </AppShell>
+  );
+}
+
+/** The shell around the old pages, which have no workspace: the old bell keeps the one poll. */
+function OldShell() {
+  const { t } = useTranslation();
+  const { logout, user } = useAuth();
+  const { selectedAgentId } = useAgent();
+  const go = useGo();
+  const regional = user?.role === "regional_manager";
+  // As in the workspaces: sign out once these screens are gone. Signing out first would let their
+  // guard send the visitor to /login, not to the landing page.
+  const leaving = useRef(false);
+  const signOut = useRef(logout);
+  signOut.current = logout;
+  useEffect(
+    () => () => {
+      if (leaving.current) signOut.current();
+    },
+    [],
+  );
+
+  return (
+    <AppShell
+      role={regional ? "regional" : "delegate"}
+      mode="real"
+      label={t(regional ? "app.regional_dashboard" : "login.role_selector.delegate")}
+      onExit={() => {
+        leaving.current = true;
+        go("/");
+      }}
+      bell={regional ? null : <NotificationBell agentId={selectedAgentId} />}
+      // the old dialogs are fixed boxes: a named view would keep them under the header and the bar
+      className="[view-transition-name:none]"
+    >
+      <div className="mx-auto max-w-[1440px] pb-6">
+        <Outlet />
+      </div>
+    </AppShell>
+  );
+}
+
+function Screen({ title, old }: { title: string; old: ReactNode }) {
   const demo = useDemoRole();
-  return demo || isPreview() ? <ScreenStub area={area} /> : old;
+  return demo || isPreview() ? <ScreenStub title={title} /> : old;
 }
 
 function PublicOnlyRoute({ children }: { children: ReactNode }) {

@@ -1,13 +1,11 @@
 // Temporary, until the chooser (T24) and the screens exist: two buttons on /demo, and a title on
 // each screen that is not built yet.
-import { useContext } from "react";
-
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { text } from "@/domain/sentences";
 import { startDemo, type DemoRole } from "@/demo/session";
 import { useGo } from "@/lib/navigate";
-import { WorkspaceContext, type Workspace } from "@/workspace/WorkspaceContext";
+import { useWorkspace } from "@/workspace/WorkspaceContext";
 
 function DemoLabel() {
   const { t } = useTranslation();
@@ -35,25 +33,15 @@ export function DemoStub() {
   );
 }
 
-export function ScreenStub({ area }: { area: Workspace["role"] }) {
+export function ScreenStub({ title }: { title: string }) {
   const { t, language } = useTranslation();
-  const workspace = useContext(WorkspaceContext); // none yet in the signed-in preview
-  const notice = workspace?.notices[0];
+  const { mode, notices, today } = useWorkspace();
+  const notice = mode === "demo" ? notices[0] : undefined;
 
   return (
-    <main className="p-6">
-      <h1>{t(area === "regional" ? "app.regional_dashboard" : "app.alerts")}</h1>
-      {workspace?.mode === "demo" ? (
-        <>
-          <DemoLabel />
-          {notice && typeof notice.title !== "string" ? (
-            <p>{text(notice.title, { t, today: workspace.today, language })}</p>
-          ) : null}
-          <Button onClick={workspace.leave}>
-            {t("ui.demo.exit")} {t("ui.demo.exit_suffix")}
-          </Button>
-        </>
-      ) : null}
-    </main>
+    <>
+      <h1 className="h1">{t(title)}</h1>
+      {notice && typeof notice.title !== "string" ? <p>{text(notice.title, { t, today, language })}</p> : null}
+    </>
   );
 }
