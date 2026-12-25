@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { direction, endEntrance, entrance, isCurrent, transitions } from "@/lib/navigate";
+import { direction, endEntrance, entrance, isCurrent, morphs, transitions } from "@/lib/navigate";
 
 import { mockApi } from "./support/api";
 
@@ -42,6 +42,14 @@ test("map, table and clinics are one screen for the direction", () => {
   for (const from of views) {
     for (const to of views) expect(direction(from, to), `${from} to ${to}`).toBe("same");
   }
+});
+
+test("the number morphs between the list and an alert, in both directions only", () => {
+  expect(morphs("/dashboard", "/dashboard/alerts/1")).toBe(true);
+  expect(morphs("/dashboard/alerts/1", "/dashboard")).toBe(true);
+  expect(morphs("/assistant", "/dashboard")).toBe(false);
+  expect(morphs("/assistant/1", "/dashboard/alerts/1")).toBe(false);
+  expect(morphs("/regional-dashboard", "/dashboard/alerts/1")).toBe(false);
 });
 
 test("the address on screen is its path and its query", () => {

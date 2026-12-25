@@ -115,6 +115,7 @@ for (const [language, title] of [
     await page.addInitScript((value) => localStorage.setItem("app_lang", value), language);
     await page.goto("/demo");
     await page.getByRole("button").first().click();
+    await page.locator("#bell").click(); // the notices
     await expect(page.getByText(title, { exact: true })).toBeVisible();
   });
 }

@@ -19,6 +19,12 @@ export function direction(from: string, to: string): Dir {
   return depth(to) >= depth(from) ? "fwd" : "back";
 }
 
+/** Between the list and one of its alerts the row's number and the headline's are one element (D696). */
+export function morphs(from: string, to: string) {
+  const pair = (list: string, alert: string) => list === "/dashboard" && alert.startsWith("/dashboard/alerts/");
+  return pair(from, to) || pair(to, from);
+}
+
 /** Value of `data-enter` after moving between two paths, or null when the screen stays. */
 export function entrance(from: string | undefined, to: string): "" | "back" | null {
   const screen = (path?: string) => (path === "/demo" ? "/" : path);
@@ -62,19 +68,20 @@ export function isCurrent(to: string, href: string) {
   return target.pathname + target.search === here.pathname + here.search;
 }
 
-export type GoOptions = { dir?: Dir; morph?: boolean; replace?: boolean };
+export type GoOptions = { dir?: Dir; replace?: boolean };
 
 export function useGo() {
   const navigate = useNavigate();
   return useCallback(
-    (to: string, { dir, morph = false, replace = false }: GoOptions = {}) => {
+    (to: string, { dir, replace = false }: GoOptions = {}) => {
       const { href, pathname } = window.location;
       // No second entry, so that Back never does nothing, and a running transition keeps its direction.
       if (isCurrent(to, href)) return void navigate(to, { replace: true });
       const root = document.documentElement;
-      root.dataset.dir = dir ?? direction(pathname, new URL(to, href).pathname);
+      const path = new URL(to, href).pathname;
+      root.dataset.dir = dir ?? direction(pathname, path);
       const motion = root.classList.contains("motion");
-      root.classList.toggle("mor", morph && motion);
+      root.classList.toggle("mor", motion && morphs(pathname, path));
       void navigate(to, { replace, viewTransition: transitions(replace, motion) });
     },
     [navigate],

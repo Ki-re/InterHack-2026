@@ -3,13 +3,13 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { blockOutside, mockApi } from "./support/api";
 import { seedSession } from "./support/flows";
+import { enterDemo as enter } from "./support/session";
 
 const bar = (page: Page) => page.locator(".demo");
 const app = (page: Page) => page.locator("#app");
 const bell = (page: Page) => page.locator("#bell");
 const html = (page: Page) => page.locator("html");
 
-const BUTTON = { delegate: "Delegat de vendes", regional: "Direcció regional" };
 /** The words that only a demo may say. */
 const NO_EXTERNAL = /servei extern|servicios? externos?|external services/;
 
@@ -43,12 +43,6 @@ const TEXTS = {
 test.beforeEach(async ({ page, baseURL }) => {
   await blockOutside(page, baseURL!);
 });
-
-async function enter(page: Page, role: keyof typeof BUTTON) {
-  await page.goto("/demo");
-  await page.getByRole("button", { name: BUTTON[role] }).click();
-  await expect(bar(page)).toBeVisible();
-}
 
 /** The bar and everything in it is on screen, and nothing in it is cut. */
 async function expectWholeBar(page: Page) {
@@ -188,7 +182,58 @@ function seedSessionNow(page: Page) {
   });
 }
 
-// No screen raises a toast before T15: this pins that it is always there and that `.open` moves it.
+test("the toast of a recovered alert closes after 7 seconds, waits for pointer and focus, and undoes", async ({ page }) => {
+  await page.clock.install();
+  await enter(page, "delegate");
+  const toast = page.locator("#toast");
+  const recover = async () => {
+    await page.locator("#t-dismissed").click();
+    await page.locator(".row .btn").click();
+    await expect(page.locator(".row")).toHaveCount(0);
+    await expect(toast).toHaveClass(/\bopen\b/);
+  };
+  const undo = async () => {
+    await toast.getByRole("button", { name: "Desfer" }).click();
+    await expect(toast).not.toHaveClass(/\bopen\b/);
+    await expect(page.locator(".row")).toHaveCount(1);
+  };
+
+  await recover();
+  await expect(toast).toContainText(": alerta recuperada.");
+  await page.clock.fastForward(6_900);
+  await expect(toast).toHaveClass(/\bopen\b/);
+  await page.clock.fastForward(200);
+  await expect(toast).not.toHaveClass(/\bopen\b/);
+  await page.locator("#t-now").click();
+  await page.locator("#t-dismissed").click();
+  await expect(page.locator(".row")).toHaveCount(0); // closing it keeps the recovery
+
+  // the demo starts again: one dismissed alert
+  await page.goto("/dashboard");
+  for (const hold of ["pointer", "focus"] as const) {
+    await recover();
+    if (hold === "pointer") await toast.hover();
+    else await toast.getByRole("button").focus();
+    await page.clock.fastForward(60_000);
+    await expect(toast).toHaveClass(/\bopen\b/);
+    if (hold === "pointer") await page.mouse.move(0, 0);
+    else await page.locator("#t-dismissed").focus();
+    await page.clock.fastForward(6_900);
+    await expect(toast).toHaveClass(/\bopen\b/);
+    await page.clock.fastForward(200);
+    await expect(toast).not.toHaveClass(/\bopen\b/);
+    await page.goto("/dashboard");
+  }
+
+  await recover();
+  await undo();
+  await recover();
+  await bell(page).click();
+  await expect(page).toHaveURL(/\/assistant$/);
+  await expect(toast).not.toHaveClass(/\bopen\b/);
+});
+
+// This pins that it is always there and that `.open` moves it.
 test("the toast is in the page and has a transition both ways", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await enter(page, "delegate");

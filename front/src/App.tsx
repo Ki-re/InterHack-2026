@@ -1,12 +1,14 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import {
   createBrowserRouter,
   createRoutesFromElements,
+  matchPath,
   Navigate,
   Outlet,
   Route,
   RouterProvider,
   useLocation,
+  useParams,
 } from "react-router-dom";
 
 import { useAuth } from "@/auth/auth-context";
@@ -20,6 +22,7 @@ import { LanguageProvider, useTranslation } from "@/contexts/LanguageContext";
 import { DemoWorkspace } from "@/demo/DemoWorkspace";
 import { useDemoRole } from "@/demo/session";
 import { useGo, watchHistory } from "@/lib/navigate";
+import { AlertList, type ListMemory } from "@/pages/AlertList";
 import { Dashboard } from "@/pages/Dashboard";
 import { DemoStub, ScreenStub } from "@/pages/DemoStub";
 import { Landing } from "@/pages/Landing";
@@ -50,11 +53,15 @@ const router = createBrowserRouter(
         }
       />
       <Route element={<SessionLayout />}>
-        <Route path="/dashboard" element={<Screen title="app.alerts" old={<Dashboard />} />} />
-        <Route path="/assistant" element={<Screen title="notification.title" old={<FallbackRedirect />} />} />
+        <Route path="/dashboard" element={<Screen page={<AlertList />} old={<Dashboard />} />} />
+        <Route path="/dashboard/alerts/:alertId" element={<Screen page={<AlertStub />} old={<FallbackRedirect />} />} />
+        <Route
+          path="/assistant"
+          element={<Screen page={<ScreenStub title="notification.title" />} old={<FallbackRedirect />} />}
+        />
         <Route
           path="/regional-dashboard"
-          element={<Screen title="app.regional_dashboard" old={<RegionalDashboard />} />}
+          element={<Screen page={<ScreenStub title="app.regional_dashboard" />} old={<RegionalDashboard />} />}
         />
       </Route>
       <Route path="*" element={<FallbackRedirect />} />
@@ -119,6 +126,14 @@ function WorkspaceShell() {
   const { mode, role, org, delegateId, newDelegate, notices, leave } = useWorkspace();
   const regional = role === "regional";
   const delegate = delegateId === newDelegate?.id ? newDelegate : org.delegates.find((d) => d.id === delegateId);
+  // What the list keeps while the other screens are open. This effect runs after those of the page
+  // inside, so the list still reads the screen it comes from.
+  const { pathname } = useLocation();
+  const list = useRef<ListMemory>({ tab: "now", more: false }).current;
+  useLayoutEffect(() => {
+    list.from = pathname;
+    list.cur = matchPath("/dashboard/alerts/:alertId", pathname)?.params.alertId ?? list.cur;
+  }, [list, pathname]);
 
   return (
     <AppShell
@@ -127,8 +142,9 @@ function WorkspaceShell() {
       label={regional ? t("app.regional_dashboard") : (delegate?.name ?? "")}
       onExit={leave}
       bell={regional ? null : <Bell unread={notices.filter((n) => n.unread).length} />}
+      className={pathname === "/dashboard" ? "dash" : undefined}
     >
-      <Outlet />
+      <Outlet context={list} />
     </AppShell>
   );
 }
@@ -172,9 +188,16 @@ function OldShell() {
   );
 }
 
-function Screen({ title, old }: { title: string; old: ReactNode }) {
+function Screen({ page, old }: { page: ReactNode; old: ReactNode }) {
   const demo = useDemoRole();
-  return demo || isPreview() ? <ScreenStub title={title} /> : old;
+  return demo || isPreview() ? page : old;
+}
+
+/** Placeholder until T16. */
+function AlertStub() {
+  const { alertId } = useParams();
+  const { alerts } = useWorkspace();
+  return <h1 className="h1">{alerts.find((a) => a.id === alertId)?.clinicName}</h1>;
 }
 
 function PublicOnlyRoute({ children }: { children: ReactNode }) {
