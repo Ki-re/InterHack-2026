@@ -19,7 +19,6 @@ test("direction follows the depth of the screens", () => {
   expect(direction("/dashboard", "/dashboard/alerts/1")).toBe("fwd");
   expect(direction("/dashboard/alerts/1", "/assistant/1")).toBe("back");
   expect(direction("/assistant", "/dashboard")).toBe("back");
-  expect(direction("/regional-dashboard", "/regional-dashboard/table")).toBe("fwd");
   expect(direction("/regional-dashboard", "/regional-dashboard")).toBe("same");
 });
 

@@ -55,8 +55,9 @@ export function useGo() {
       const root = document.documentElement;
       const target = new URL(to, window.location.href).pathname;
       root.dataset.dir = dir ?? direction(window.location.pathname, target);
-      root.classList.toggle("mor", morph);
-      void navigate(to, { replace, viewTransition: !replace && root.classList.contains("motion") });
+      const motion = root.classList.contains("motion");
+      root.classList.toggle("mor", morph && motion);
+      void navigate(to, { replace, viewTransition: !replace && motion });
     },
     [navigate],
   );
