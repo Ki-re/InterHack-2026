@@ -8,6 +8,7 @@ import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useTranslation } from "@/contexts/LanguageContext";
+import { endDemo } from "@/demo/session";
 import inibsaLogo from "@/assets/logo.png";
 import inibsaIcon from "@/assets/icon.png";
 
@@ -33,6 +34,7 @@ export function Login() {
         throw new Error(t("login.error_required"));
       }
 
+      endDemo();
       const user = await login({ email, password, role });
       navigate(user.role === "regional_manager" ? "/regional-dashboard" : "/dashboard", {
         replace: true,

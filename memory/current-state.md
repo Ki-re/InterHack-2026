@@ -81,6 +81,7 @@
 - Frontend texts: the design's strings are under the `ui` key of `front/src/locales/{ca,es,en}.json`. `t()` uses `lib/format.ts` (typographic apostrophes and ellipses in the text, never in inserted values); `ui/rich.tsx` renders `*text*` as bold.
 - Frontend domain: `front/src/domain/` holds the model both sessions share (`types.ts`), dates, alert sentences as keys and values (`sentences.ts`) and the KPI formula (`kpis.ts`, pinned by `back/tests/kpi_vectors.json`) and the regional levels (`levels.ts`: the query, the selection of a level, the fixed community-to-region table, clinics at risk). No screen uses it yet.
 - Frontend demo data: `front/src/demo/org.ts` (organisation, per-delegate table, 12 May 2026) and `alerts.ts` (the design's 600 invented alerts, generated in the browser), `kpis.ts` (figures of today and of a week ago), `notices.ts` and `assistant.ts` (the design's sample notices and answers). No screen uses it yet.
+- Frontend demo session: `demo/session.ts` keeps `sessionStorage["keepinibsa.demo"]`; `demo/DemoWorkspace.tsx` provides the `Workspace` of `workspace/WorkspaceContext.tsx` from the demo data, memory only. In `App.tsx` a demo wins over a stored session, a sign-in ends it, and an inner path without either goes to `/demo` (`pages/DemoStub.tsx`, temporary). `tests/demo-isolation.spec.ts` and `tests/unit/boundary.spec.ts` pin that the demo reaches no API.
 
 ## Broken / Incomplete
 - Host `front/npm run typecheck` cannot find `tsc` if not in path; Docker typecheck or local `npm run typecheck` (if tsc installed) works.

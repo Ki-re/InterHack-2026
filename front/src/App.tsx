@@ -1,5 +1,13 @@
-import type { ReactNode } from "react";
-import { createBrowserRouter, createRoutesFromElements, Navigate, Route, RouterProvider } from "react-router-dom";
+import { useRef, type ReactNode } from "react";
+import {
+  createBrowserRouter,
+  createRoutesFromElements,
+  Navigate,
+  Outlet,
+  Route,
+  RouterProvider,
+  useLocation,
+} from "react-router-dom";
 
 import { useAuth } from "@/auth/auth-context";
 import { AppLayout } from "@/components/layout/AppLayout";
@@ -7,8 +15,11 @@ import { Stage } from "@/components/shell/Stage";
 import { AgentProvider } from "@/contexts/AgentContext";
 import { DemoModeProvider } from "@/contexts/DemoModeContext";
 import { LanguageProvider, useTranslation } from "@/contexts/LanguageContext";
+import { DemoWorkspace } from "@/demo/DemoWorkspace";
+import { useDemoRole } from "@/demo/session";
 import { watchHistory } from "@/lib/navigate";
 import { Dashboard } from "@/pages/Dashboard";
+import { DemoStub, ScreenStub } from "@/pages/DemoStub";
 import { Landing } from "@/pages/Landing";
 import { Login } from "@/pages/Login";
 import { RegionalDashboard } from "@/pages/RegionalDashboard";
@@ -20,15 +31,12 @@ const router = createBrowserRouter(
     <Route
       element={
         <LanguageProvider>
-          <DemoModeProvider>
-            <AgentProvider>
-              <Stage />
-            </AgentProvider>
-          </DemoModeProvider>
+          <Stage />
         </LanguageProvider>
       }
     >
       <Route path="/" element={<Landing />} />
+      <Route path="/demo" element={<DemoStub />} />
       <Route
         path="/login"
         element={
@@ -37,15 +45,9 @@ const router = createBrowserRouter(
           </PublicOnlyRoute>
         }
       />
-      <Route
-        element={
-          <ProtectedRoute>
-            <AppLayout />
-          </ProtectedRoute>
-        }
-      >
-        <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="/regional-dashboard" element={<RegionalDashboard />} />
+      <Route element={<SessionLayout />}>
+        <Route path="/dashboard" element={<Screen area="delegate" old={<Dashboard />} />} />
+        <Route path="/regional-dashboard" element={<Screen area="regional" old={<RegionalDashboard />} />} />
       </Route>
       <Route path="*" element={<FallbackRedirect />} />
     </Route>,
@@ -56,18 +58,56 @@ export function App() {
   return <RouterProvider router={router} />;
 }
 
-function ProtectedRoute({ children }: { children: ReactNode }) {
+/** Only on this branch: a test reaches the new pages with a signed-in session. T22b removes it. */
+function isPreview() {
+  try {
+    return sessionStorage.getItem("keepinibsa.preview") === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** The inner screens, for a demo or a stored session. A demo wins. */
+function SessionLayout() {
+  const demo = useDemoRole();
   const { isLoading, user } = useAuth();
+  const area = useLocation().pathname.startsWith("/regional") ? "regional" : "delegate";
+  // Signing out from these screens goes to /login, also while this guard still sees the old path.
+  const signedIn = useRef(false);
+
+  if (demo) {
+    return (
+      <DemoWorkspace area={area}>
+        <Outlet />
+      </DemoWorkspace>
+    );
+  }
 
   if (isLoading) {
     return <AuthLoading />;
   }
 
   if (!user) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to={signedIn.current ? "/login" : "/demo"} replace />;
+  }
+  signedIn.current = true;
+
+  if (isPreview()) {
+    return <Outlet />;
   }
 
-  return children;
+  return (
+    <DemoModeProvider>
+      <AgentProvider>
+        <AppLayout />
+      </AgentProvider>
+    </DemoModeProvider>
+  );
+}
+
+function Screen({ area, old }: { area: "delegate" | "regional"; old: ReactNode }) {
+  const demo = useDemoRole();
+  return demo || isPreview() ? <ScreenStub area={area} /> : old;
 }
 
 function PublicOnlyRoute({ children }: { children: ReactNode }) {
@@ -85,7 +125,12 @@ function PublicOnlyRoute({ children }: { children: ReactNode }) {
 }
 
 function FallbackRedirect() {
+  const demo = useDemoRole();
   const { isLoading, user } = useAuth();
+
+  if (demo) {
+    return <Navigate to={demo === "regional" ? "/regional-dashboard" : "/dashboard"} replace />;
+  }
 
   if (isLoading) {
     return <AuthLoading />;
