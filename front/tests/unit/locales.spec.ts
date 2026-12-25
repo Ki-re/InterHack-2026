@@ -38,6 +38,13 @@ test("no text is empty", () => {
   }
 });
 
+// Comparing the three files with each other cannot see a wrong nesting in all of them.
+test("the design's strings sit where t() looks for them", () => {
+  for (const language of languages) {
+    expect(typeof load(language).ui.why.late, language).toBe("string");
+  }
+});
+
 // Names, roles and prizes stay word for word (D503, D529).
 const locked: Record<Language, object> = {
   "ca": {

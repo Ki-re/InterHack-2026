@@ -13,9 +13,7 @@ const today = new Date(2026, 4, 12);
 /** Like `t()`, but an unknown key fails. */
 function speaker(language: Speaker["language"]): Speaker {
   const file = new URL(`../../src/locales/${language}.json`, import.meta.url);
-  const root = JSON.parse(readFileSync(file, "utf8"));
-  // The files hold these strings under `ui.ui`; the second choice is for when that is fixed.
-  const strings = { ...root, ui: root.ui.ui ?? root.ui };
+  const strings = JSON.parse(readFileSync(file, "utf8"));
   const t: Speaker["t"] = (key, params) => {
     const found = key.split(".").reduce((node, part) => node?.[part], strings);
     expect(typeof found, `${language}: ${key}`).toBe("string");
