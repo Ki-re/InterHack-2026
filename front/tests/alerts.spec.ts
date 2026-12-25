@@ -326,19 +326,31 @@ test("with motion the popover moves both ways, and no row rises after a filter o
   await enterDemo(page, "delegate");
   const rising = () =>
     page.evaluate(() => document.getAnimations().filter((a) => (a as CSSAnimation).animationName === "rise").length);
-  await expect.poll(rising).toBe(4);
 
   await page.locator("#flt").click();
   expect(await moving(page)).toBeGreaterThan(0);
   await expect.poll(() => moving(page)).toBe(0);
-  await page.locator("#del").selectOption("1");
-  await expect(rows(page).first()).toBeVisible();
-  expect(await rising()).toBe(0);
-  await page.locator("#q").fill("Demo");
-  await page.locator("#type").selectOption("total");
-  await page.locator("#type").selectOption("all");
-  await expect(rows(page).first()).toBeVisible();
-  expect(await rising()).toBe(0);
   await page.locator("#flt").click();
   expect(await moving(page)).toBeGreaterThan(0);
+
+  // each control after a fresh entrance, and each mounts rows that were not there
+  const changes = [
+    async () => {
+      await page.locator("#q").fill("zzz");
+      await page.locator("#q").fill("");
+    },
+    async () => {
+      await page.locator("#type").selectOption("total");
+      await page.locator("#type").selectOption("all");
+    },
+    () => page.locator("#del").selectOption("1"),
+  ];
+  for (const change of changes) {
+    await page.reload();
+    await expect.poll(rising).toBe(4);
+    await page.locator("#flt").click();
+    await change();
+    await expect(rows(page).first()).toBeVisible();
+    expect(await rising()).toBe(0);
+  }
 });

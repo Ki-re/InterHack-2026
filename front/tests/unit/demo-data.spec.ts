@@ -372,3 +372,8 @@ test("the demo's figures, notices and answers do not reach the API", () => {
     expect(source, name).not.toContain("@/api");
   }
 });
+
+test("the new delegate has no notices, and its figures are zero", () => {
+  expect(demoNotices(alerts, "new", speaker("ca"))).toEqual([]);
+  expect(demoKpis(of("new"))).toMatchObject({ total: 0, pending: 0, attended: 0, dismissed: 0, high: 0, overdue: 0, churn: 0 });
+});
