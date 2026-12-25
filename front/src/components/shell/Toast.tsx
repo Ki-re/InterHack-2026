@@ -46,6 +46,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         className={open ? "toast open" : "toast"}
+        id="toast"
         role="status"
         onPointerEnter={() => setHover(true)}
         onPointerLeave={() => setHover(false)}
