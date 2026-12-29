@@ -2,6 +2,7 @@
 // inside it without a workspace.
 import { useLayoutEffect, type ReactNode } from "react";
 
+import { Drawer, DrawerProvider, useDrawer } from "@/components/alert/Drawer";
 import { cn } from "@/lib/utils";
 
 import { Header } from "./Header";
@@ -20,7 +21,31 @@ type AppShellProps = {
   children: ReactNode;
 };
 
-export function AppShell({ role, label, mode, onExit, bell, views = [], className, children }: AppShellProps) {
+function ShellFrame({ role, label, mode, onExit, bell, views = [], className, children }: AppShellProps) {
+  const { open } = useDrawer();
+
+  return (
+    <>
+      {/* `rg` adds the row that the view switch takes on a narrow screen */}
+      <div className={cn("shell", views.length > 1 && "rg")}>
+        <Header
+          home={role === "regional" ? "/regional-dashboard" : "/dashboard"}
+          label={label}
+          bell={bell}
+          inert={open}
+        />
+        <ViewSwitch views={views} />
+        <main className={cn("v", className)} id="main" tabIndex={-1} inert={open}>
+          {children}
+        </main>
+        <SessionBar mode={mode} onExit={onExit} />
+      </div>
+      <Drawer />
+    </>
+  );
+}
+
+export function AppShell(props: AppShellProps) {
   // `html.app`: the document stays still and the screen scrolls inside (styles/design.css).
   useLayoutEffect(() => {
     const root = document.documentElement;
@@ -30,15 +55,9 @@ export function AppShell({ role, label, mode, onExit, bell, views = [], classNam
 
   return (
     <ToastProvider>
-      {/* `rg` adds the row that the view switch takes on a narrow screen */}
-      <div className={cn("shell", views.length > 1 && "rg")}>
-        <Header home={role === "regional" ? "/regional-dashboard" : "/dashboard"} label={label} bell={bell} />
-        <ViewSwitch views={views} />
-        <main className={cn("v", className)} id="main" tabIndex={-1}>
-          {children}
-        </main>
-        <SessionBar mode={mode} onExit={onExit} />
-      </div>
+      <DrawerProvider>
+        <ShellFrame {...props} />
+      </DrawerProvider>
     </ToastProvider>
   );
 }

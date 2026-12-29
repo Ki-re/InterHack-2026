@@ -1,3 +1,4 @@
+import { useDrawer } from "@/components/alert/Drawer";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { formatDay } from "@/domain/dates";
@@ -7,6 +8,7 @@ import type { Alert } from "@/domain/types";
 /** Guidance or last action plus the three detail action buttons (D578). */
 export function NextStep({ alert, today }: { alert: Alert; today: Date }) {
   const { t, language } = useTranslation();
+  const { openPane } = useDrawer();
   const speaker = { t, today, language };
   const pending = alert.status === "pending";
   const late = isLate(alert);
@@ -54,7 +56,7 @@ export function NextStep({ alert, today }: { alert: Alert; today: Date }) {
       </div>
       <div className="acts1">
         {pending ? (
-          <Button type="button" size="lg" id="b-act" disabled>
+          <Button type="button" size="lg" id="b-act" onClick={(e) => openPane(alert.id, "act", e.currentTarget)}>
             {t("form.title")}
           </Button>
         ) : (
@@ -65,7 +67,13 @@ export function NextStep({ alert, today }: { alert: Alert; today: Date }) {
         <Button type="button" variant="secondary" size="lg" id="b-ai" disabled>
           {t("ai.title")}
         </Button>
-        <Button type="button" variant="secondary" size="lg" id="b-data" disabled>
+        <Button
+          type="button"
+          variant="secondary"
+          size="lg"
+          id="b-data"
+          onClick={(e) => openPane(alert.id, "data", e.currentTarget)}
+        >
           {t("ui.alert.data")}
         </Button>
       </div>

@@ -46,13 +46,13 @@ export function Bell({ unread }: { unread: number }) {
   );
 }
 
-type HeaderProps = { home: string; label: string; bell?: ReactNode };
+type HeaderProps = { home: string; label: string; bell?: ReactNode; inert?: boolean };
 
-export function Header({ home, label, bell }: HeaderProps) {
+export function Header({ home, label, bell, inert }: HeaderProps) {
   const goClick = useGoClick();
 
   return (
-    <header className="hd">
+    <header className="hd" inert={inert}>
       <Logo to={home} onClick={goClick(home)} />
       {label && <span className="role">{label}</span>}
       <span className="sp" />

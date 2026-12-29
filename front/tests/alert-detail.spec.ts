@@ -36,9 +36,9 @@ test("demo alert 1 reads 37 days late, has the delay line, disabled drawer butto
   await expect(page.locator(".big.on b")).toHaveText("37");
   await expect(page.locator(".say")).toHaveText("Compra anestèsia cada 45 dies. Fa 82 dies que no en compra.");
   await expect(page.locator(".do h2")).toHaveText("Contacta-hi avui");
-  await expect(page.locator("#b-act")).toBeDisabled();
+  await expect(page.locator("#b-act")).toBeEnabled();
   await expect(page.locator("#b-ai")).toBeDisabled();
-  await expect(page.locator("#b-data")).toBeDisabled();
+  await expect(page.locator("#b-data")).toBeEnabled();
 
   const line = page.locator(".det .ln");
   await expect(line).toHaveAttribute("role", "img");
