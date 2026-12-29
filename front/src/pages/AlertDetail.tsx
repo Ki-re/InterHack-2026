@@ -1,16 +1,15 @@
-import type { MouseEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { Headline } from "@/components/alert/Headline";
 import { NextStep } from "@/components/alert/NextStep";
 import { ListSkeleton } from "@/components/alerts/ListSkeleton";
+import { useGoClick } from "@/components/shell/Header";
 import { StateBox } from "@/components/shell/StateBox";
 import { DelayLine, lateLine } from "@/components/ui/delay-line";
 import { Icon } from "@/components/ui/icon";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { formatDay } from "@/domain/dates";
 import { isLate } from "@/domain/sentences";
-import { useGo } from "@/lib/navigate";
 import { useWorkspace } from "@/workspace/WorkspaceContext";
 
 /** One alert: how late, why, what to do now, and either the delay line or the three facts (D577-579). */
@@ -18,14 +17,8 @@ export function AlertDetail() {
   const { alertId } = useParams();
   const { alerts, today, state, retry } = useWorkspace();
   const { t, language } = useTranslation();
-  const go = useGo();
+  const goList = useGoClick()("/dashboard");
   const speaker = { t, today, language };
-
-  function goList(event: MouseEvent) {
-    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    go("/dashboard");
-  }
 
   if (state === "loading") {
     return (
