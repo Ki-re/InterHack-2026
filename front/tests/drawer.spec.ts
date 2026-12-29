@@ -538,3 +538,156 @@ test("data pane at 390x844 passes axe and Tab then End scrolls to the bottom", a
     })
     .toBe(true);
 });
+
+test("note voice flow: records, keeps typed text before 900ms transcript, shows notice, focuses #note, and passes axe", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await enterDemo(page, "delegate");
+  await page.locator("#c1").click();
+  await page.locator("#b-act").click();
+
+  await page.locator("#note").fill("Trucar abans.");
+  const recBtn = page.locator('[data-rec="note"]');
+  await recBtn.focus();
+  await page.keyboard.press("Enter");
+
+  await expect(page.locator("#recstop")).toBeFocused();
+  await expect(page.locator("#dr .rec .t")).toHaveText("0:04");
+  await expect(page.locator("#dr .wave.live i")).toHaveCount(44);
+  await expect(page.locator('#dr .rec button[aria-label="Descartar àudio"]')).toHaveCount(0);
+
+  const axeRec = await new AxeBuilder({ page }).include("#dr").analyze();
+  expect(axeRec.violations).toEqual([]);
+
+  await page.keyboard.press("Enter");
+  const status = page.locator('#dr .rec[role="status"]');
+  await expect(status).toHaveText("Transcrivint…");
+  await expect(status).toBeFocused();
+
+  await page.clock.fastForward(900);
+  await expect(page.locator("#note")).toBeFocused();
+  await expect(page.locator("#note")).toHaveValue(
+    "Trucar abans. He parlat amb recepció. Encara tenen estoc per a dues setmanes i demanen que els truquem dijous.",
+  );
+  await expect(page.locator("#note")).toHaveAttribute("aria-describedby", "trn");
+  await expect(page.locator("#trn")).toHaveText("Transcripció de mostra. La pots editar abans de guardar.");
+});
+
+test("note voice flow: language change during transcription does not leave Transcrivint stuck", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await enterDemo(page, "delegate");
+  await page.locator("#c1").click();
+  await page.locator("#b-act").click();
+
+  await page.locator('[data-rec="note"]').click();
+  await page.locator("#recstop").click();
+  await expect(page.locator('#dr .rec[role="status"]')).toHaveText("Transcrivint…");
+
+  // Simulate a live language switch while "tr" is on screen (as when setLanguage runs mid-transcription).
+  await page.evaluate(() => {
+    const hd = document.querySelector("header.hd") as HTMLElement;
+    hd.inert = false;
+    (document.getElementById("lang1") as HTMLElement).click();
+    hd.inert = true;
+  });
+  await expect(page.locator('#dr .rec[role="status"]')).toHaveText("Transcribiendo…");
+
+  await page.clock.fastForward(900);
+  await expect(page.locator('#dr .rec[role="status"]')).toHaveCount(0);
+  await expect(page.locator("#note")).toHaveValue(
+    "He hablado con recepción. Aún tienen stock para dos semanas y piden que les llamemos el jueves.",
+  );
+  await expect(page.locator("#trn")).toHaveText("Transcripción de muestra. Puedes editarla antes de guardar.");
+});
+
+test("note voice flow: closing drawer or switching alert mid-transcription clears timer and blocks media APIs signed in", async ({
+  page,
+  baseURL,
+}) => {
+  await page.addInitScript(() => {
+    const calls: string[] = [];
+    (window as unknown as { __mediaCalls: string[] }).__mediaCalls = calls;
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: async () => {
+          calls.push("getUserMedia");
+          throw new Error("Blocked mediaDevices");
+        },
+      },
+    });
+    window.MediaRecorder = function FakeRecorder() {
+      calls.push("MediaRecorder");
+      return {} as MediaRecorder;
+    } as unknown as typeof MediaRecorder;
+    window.Audio = function FakeAudio() {
+      calls.push("Audio");
+      return {} as HTMLAudioElement;
+    } as unknown as typeof Audio;
+  });
+
+  const writes: string[] = [];
+  page.on("request", (req) => {
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method())) {
+      writes.push(`${req.method()} ${req.url()}`);
+    }
+  });
+
+  await page.clock.install();
+  await enterDemo(page, "delegate");
+  await page.locator("#c1").click();
+  await page.locator("#b-act").click();
+  await page.locator('[data-rec="note"]').click();
+  await page.locator("#recstop").click();
+  await expect(page.locator('#dr .rec[role="status"]')).toHaveText("Transcrivint…");
+
+  // Close mid-transcription, wait past 900ms, visit alert 2 and return to alert 1: no transcript written.
+  await page.keyboard.press("Escape");
+  await page.clock.fastForward(1_000);
+  await page.locator("main .back").click();
+  await page.locator("#c2").click();
+  await page.locator("#b-act").click();
+  await expect(page.locator("#note")).toHaveValue("");
+
+  await page.keyboard.press("Escape");
+  await page.locator("main .back").click();
+  await page.locator("#c1").click();
+  await page.locator("#b-act").click();
+  await expect(page.locator("#note")).toHaveValue("");
+
+  // Leave the alert via browser Back mid-transcription -> drawer closes, timer clears, nothing written.
+  await page.locator('[data-rec="note"]').click();
+  await page.locator("#recstop").click();
+  await expect(page.locator('#dr .rec[role="status"]')).toHaveText("Transcrivint…");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.clock.fastForward(1_000);
+  await page.locator("#c1").click();
+  await page.locator("#b-act").click();
+  await expect(page.locator("#note")).toHaveValue("");
+
+  expect(writes).toEqual([]);
+  expect(await page.evaluate(() => (window as unknown as { __mediaCalls: string[] }).__mediaCalls)).toEqual(
+    [],
+  );
+
+  // Signed-in preview: note mic shows STT disabled toast and does not record.
+  const api = await mockApi(page, baseURL!);
+  await openPreviewAlert(page, "1");
+  const before = api.requests.length;
+  await page.locator("#b-act").click();
+  await page.locator('[data-rec="note"]').click();
+
+  await expect(page.locator("#toast")).toHaveClass(/\bopen\b/);
+  await expect(page.locator("#toast span")).toContainText("STT estan desactivades");
+  await expect(page.locator("#recstop")).toHaveCount(0);
+  expect(writes).toEqual([]);
+  expect(api.requests.slice(before).filter((r) => r.method !== "GET")).toEqual([]);
+  expect(api.outside).toEqual([]);
+  expect(await page.evaluate(() => (window as unknown as { __mediaCalls: string[] }).__mediaCalls)).toEqual(
+    [],
+  );
+});

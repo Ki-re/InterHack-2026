@@ -1,8 +1,14 @@
+import { useRef } from "react";
+
+import { Recorder, useRecorder } from "@/components/assistant/Recorder";
+import { useToast } from "@/components/shell/Toast";
 import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
 import { Segmented, type SegmentedOption } from "@/components/ui/segmented";
 import { useTranslation } from "@/contexts/LanguageContext";
+import { TRANSCRIPT } from "@/demo/assistant";
 import type { HandlingChannel, InteractionResult } from "@/types/alerts";
-import type { ActionInput } from "@/workspace/WorkspaceContext";
+import { useWorkspace, type ActionInput } from "@/workspace/WorkspaceContext";
 
 const CHANNELS: readonly { id: HandlingChannel; key: string }[] = [
   { id: "phone", key: "form.handling.phone" },
@@ -26,16 +32,49 @@ export function createActionDraft(): ActionInput {
 
 type ActionFormProps = {
   draft: ActionInput;
+  transcribed: boolean;
+  active: boolean;
   onChange: (next: ActionInput) => void;
+  onTranscribed: (note: string) => void;
   onSave: () => void;
   onOpenDismiss: () => void;
 };
 
 /** Record a commercial follow-up inside the detail drawer (D484-D489). */
-export function ActionForm({ draft, onChange, onSave, onOpenDismiss }: ActionFormProps) {
+export function ActionForm({
+  draft,
+  transcribed,
+  active,
+  onChange,
+  onTranscribed,
+  onSave,
+  onOpenDismiss,
+}: ActionFormProps) {
   const { t } = useTranslation();
+  const { mode } = useWorkspace();
+  const toast = useToast();
+  const noteRef = useRef<HTMLTextAreaElement>(null);
   const okKey = OK_QUESTION[draft.channel];
   const reached = !okKey || draft.contacted;
+
+  const recorder = useRecorder({
+    kind: "note",
+    active,
+    onFinishTranscribe: () => {
+      const sample = t(TRANSCRIPT.key);
+      const next = draft.note ? `${draft.note} ${sample}` : sample;
+      onTranscribed(next);
+    },
+    onFocusInput: () => noteRef.current?.focus({ preventScroll: true }),
+  });
+
+  function startNoteRecording() {
+    if (mode !== "demo") {
+      toast(t("demo.stt_disabled"));
+      return;
+    }
+    recorder.start();
+  }
 
   const channelOptions: SegmentedOption<HandlingChannel>[] = CHANNELS.map(({ id, key }) => [id, t(key)]);
   const okOptions: SegmentedOption<"yes" | "no">[] = okKey
@@ -102,13 +141,42 @@ export function ActionForm({ draft, onChange, onSave, onOpenDismiss }: ActionFor
               <label className="l" htmlFor="note">
                 {t("form.reminder_label")}
               </label>
+              {recorder.phase === "idle" && (
+                <Button type="button" variant="ghost" data-rec="note" onClick={startNoteRecording}>
+                  <Icon name="mic" />
+                  {t("audio.record_note")}
+                </Button>
+              )}
             </div>
-            <textarea
-              id="note"
-              placeholder={t("ui.action.note_placeholder")}
-              value={draft.note}
-              onChange={(event) => onChange({ ...draft, note: event.target.value })}
-            />
+            {recorder.phase !== "idle" ? (
+              <Recorder
+                kind="note"
+                phase={recorder.phase}
+                stopRef={recorder.stopRef}
+                sendRef={recorder.sendRef}
+                statusRef={recorder.statusRef}
+                onStop={recorder.stop}
+                onTogglePlay={recorder.togglePlay}
+                onCancel={recorder.cancel}
+                onSend={recorder.send}
+              />
+            ) : (
+              <>
+                <textarea
+                  ref={noteRef}
+                  id="note"
+                  placeholder={t("ui.action.note_placeholder")}
+                  aria-describedby={transcribed ? "trn" : undefined}
+                  value={draft.note}
+                  onChange={(event) => onChange({ ...draft, note: event.target.value })}
+                />
+                {transcribed && (
+                  <p className="note" id="trn" style={{ marginTop: 6 }}>
+                    {t("ui.action.sample_transcript")}
+                  </p>
+                )}
+              </>
+            )}
           </div>
         </>
       )}

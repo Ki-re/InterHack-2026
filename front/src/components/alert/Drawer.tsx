@@ -26,7 +26,7 @@ import { DismissForm } from "./DismissForm";
 export type DrawerPane = "act" | "data" | "ai";
 
 type DrawerTarget = { alertId: string; pane: DrawerPane };
-type DraftState = { alertId: string; input: ActionInput; reason: string; stale?: boolean };
+type DraftState = { alertId: string; input: ActionInput; reason: string; transcribed: boolean; stale?: boolean };
 
 type DrawerContextValue = {
   open: boolean;
@@ -36,6 +36,7 @@ type DrawerContextValue = {
   muted: boolean;
   toggleMute: () => void;
   setDraft: (alertId: string, input: ActionInput) => void;
+  setTranscribedNote: (alertId: string, note: string) => void;
   setReason: (alertId: string, reason: string) => void;
   markDraftSaved: (alertId: string, input: ActionInput, reason: string) => void;
   setDismissing: (dismissing: boolean) => void;
@@ -78,7 +79,7 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
     setDraftState((current) =>
       current && current.alertId === alertId && !current.stale
         ? current
-        : { alertId, input: createActionDraft(), reason: "" },
+        : { alertId, input: createActionDraft(), reason: "", transcribed: false },
     );
     setTarget({ alertId, pane });
     setOpen(true);
@@ -94,7 +95,20 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
       alertId,
       input,
       reason: current?.alertId === alertId ? current.reason : "",
+      transcribed: current?.alertId === alertId ? current.transcribed : false,
     }));
+  }, []);
+
+  const setTranscribedNote = useCallback((alertId: string, note: string) => {
+    setDraftState((current) => {
+      const base = current?.alertId === alertId ? current.input : createActionDraft();
+      return {
+        alertId,
+        input: { ...base, note },
+        reason: current?.alertId === alertId ? current.reason : "",
+        transcribed: true,
+      };
+    });
   }, []);
 
   const setReason = useCallback((alertId: string, reason: string) => {
@@ -102,11 +116,18 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
       alertId,
       input: current?.alertId === alertId ? current.input : createActionDraft(),
       reason,
+      transcribed: current?.alertId === alertId ? current.transcribed : false,
     }));
   }, []);
 
   const markDraftSaved = useCallback((alertId: string, input: ActionInput, reason: string) => {
-    setDraftState({ alertId, input, reason, stale: true });
+    setDraftState((current) => ({
+      alertId,
+      input,
+      reason,
+      transcribed: current?.alertId === alertId ? current.transcribed : false,
+      stale: true,
+    }));
   }, []);
 
   // Close without focus return when navigating away, and drop drafts/reasons from a different alert.
@@ -144,6 +165,7 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
         muted,
         toggleMute,
         setDraft,
+        setTranscribedNote,
         setReason,
         markDraftSaved,
         setDismissing,
@@ -171,6 +193,7 @@ export function Drawer() {
     dismissing,
     muted,
     setDraft,
+    setTranscribedNote,
     setReason,
     markDraftSaved,
     setDismissing,
@@ -187,6 +210,7 @@ export function Drawer() {
   const activeDraft =
     target && draft && draft.alertId === target.alertId ? draft.input : createActionDraft();
   const activeReason = target && draft && draft.alertId === target.alertId ? draft.reason : "";
+  const activeTranscribed = target && draft && draft.alertId === target.alertId ? draft.transcribed : false;
 
   useLayoutEffect(() => {
     const root = drawerRef.current;
@@ -294,7 +318,10 @@ export function Drawer() {
             ) : (
               <ActionForm
                 draft={activeDraft}
+                transcribed={activeTranscribed}
+                active={open && !dismissing && target?.pane === "act"}
                 onChange={(next) => setDraft(alert.id, next)}
+                onTranscribed={(note) => setTranscribedNote(alert.id, note)}
                 onSave={handleSave}
                 onOpenDismiss={() => setDismissing(true)}
               />

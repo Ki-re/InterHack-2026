@@ -129,8 +129,10 @@ export function Chat({ alert, prefix, active = true }: ChatProps) {
       <Composer
         prefix={prefix}
         clinicName={alert.clinicName}
+        active={active}
         inputRef={inputRef}
         onSubmit={submitQuestion}
+        onVoiceQuestion={() => submitQuestion(1)}
       />
     </>
   );

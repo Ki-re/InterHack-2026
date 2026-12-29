@@ -93,6 +93,7 @@ test("the check sees an old screen that calls the API", () => {
 const DEMO_IMPORTS = [
   "App.tsx > demo/DemoWorkspace.tsx",
   "App.tsx > demo/session.ts",
+  "components/alert/ActionForm.tsx > demo/assistant.ts",
   "components/assistant/Chat.tsx > demo/assistant.ts",
   "pages/DemoStub.tsx > demo/session.ts",
   "pages/Login.tsx > demo/session.ts",
