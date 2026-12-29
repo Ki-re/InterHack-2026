@@ -354,3 +354,30 @@ test("with motion the popover moves both ways, and no row rises after a filter o
     expect(await rising()).toBe(0);
   }
 });
+
+test("no first-row tag while a filter is on", async ({ page }) => {
+  await enterDemo(page, "delegate");
+  await expect(page.locator(".tag")).toHaveCount(1);
+  await page.locator("#flt").click();
+  await page.locator("#q").fill("001");
+  await expect(rows(page)).toHaveCount(1);
+  await expect(page.locator(".tag")).toHaveCount(0);
+});
+
+test("no row rises after the empty state's button", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await enterDemo(page, "delegate");
+  await page.locator("#flt").click();
+  await page.locator("#del").selectOption("new");
+  await page.keyboard.press("Escape");
+  await page.locator("#bell").click();
+  await page.locator(".logo").click();
+  await expect(page.locator("#app")).toHaveAttribute("data-enter", "");
+  await page.locator(".state .btn").click();
+  await expect(rows(page).first()).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.getAnimations().filter((a) => (a as CSSAnimation).animationName === "rise").length,
+    ),
+  ).toBe(0);
+});
