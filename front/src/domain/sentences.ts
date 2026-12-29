@@ -2,7 +2,7 @@
 import type { Language } from "@/contexts/LanguageContext";
 
 import { formatDay, noDoubleStop } from "./dates";
-import type { Alert, Param, Sentence } from "./types";
+import type { Alert, HistoryEntry, Param, Sentence } from "./types";
 
 export type Speaker = {
   t: (key: string, params?: Record<string, string | number>) => string;
@@ -84,4 +84,17 @@ export function lead({ status, expected, history }: Alert): Sentence | null {
   const n = Math.abs(expected);
   const side = expected < 0 ? "late" : "due";
   return { key: `ui.lateness.col_${side}_${n === 1 ? "one" : "other"}`, params: { n } };
+}
+
+/** One entry of an alert's management history, translated and joined into a sentence. */
+export function historyText(entry: HistoryEntry, speaker: Speaker): string {
+  const parts = entry.parts.map((part) => {
+    const line = text(part, speaker);
+    return /[.!?]$/.test(line) ? line : `${line}.`;
+  });
+  if (entry.note) {
+    const isDismiss = entry.parts[0]?.key === "changelog.event_dismissed";
+    parts.push(isDismiss ? `${speaker.t("ui.action.reason")}: ${entry.note}` : entry.note);
+  }
+  return parts.join(" ");
 }

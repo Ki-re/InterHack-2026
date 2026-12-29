@@ -8,7 +8,6 @@ import {
   Route,
   RouterProvider,
   useLocation,
-  useParams,
 } from "react-router-dom";
 
 import { useAuth } from "@/auth/auth-context";
@@ -23,6 +22,7 @@ import { LanguageProvider, useTranslation } from "@/contexts/LanguageContext";
 import { DemoWorkspace } from "@/demo/DemoWorkspace";
 import { useDemoRole } from "@/demo/session";
 import { useGo, watchHistory } from "@/lib/navigate";
+import { AlertDetail } from "@/pages/AlertDetail";
 import { AlertList, type ListMemory } from "@/pages/AlertList";
 import { Dashboard } from "@/pages/Dashboard";
 import { DemoStub, ScreenStub } from "@/pages/DemoStub";
@@ -55,7 +55,7 @@ const router = createBrowserRouter(
       />
       <Route element={<SessionLayout />}>
         <Route path="/dashboard" element={<Screen page={<AlertList />} old={<Dashboard />} />} />
-        <Route path="/dashboard/alerts/:alertId" element={<Screen page={<AlertStub />} old={<FallbackRedirect />} />} />
+        <Route path="/dashboard/alerts/:alertId" element={<Screen page={<AlertDetail />} old={<FallbackRedirect />} />} />
         <Route
           path="/assistant"
           element={<Screen page={<ScreenStub title="notification.title" />} old={<FallbackRedirect />} />}
@@ -143,7 +143,9 @@ function WorkspaceShell() {
       label={regional ? t("app.regional_dashboard") : (delegate?.name ?? "")}
       onExit={leave}
       bell={regional ? null : <Bell unread={notices.filter((n) => n.unread).length} />}
-      className={pathname === "/dashboard" ? "dash" : undefined}
+      className={
+        pathname === "/dashboard" ? "dash" : pathname.startsWith("/dashboard/alerts/") ? "detv" : undefined
+      }
     >
       <Outlet context={list} />
     </AppShell>
@@ -192,13 +194,6 @@ function OldShell() {
 function Screen({ page, old }: { page: ReactNode; old: ReactNode }) {
   const demo = useDemoRole();
   return demo || isPreview() ? page : old;
-}
-
-/** Placeholder until T16. */
-function AlertStub() {
-  const { alertId } = useParams();
-  const { alerts } = useWorkspace();
-  return <h1 className="h1">{alerts.find((a) => a.id === alertId)?.clinicName}</h1>;
 }
 
 function PublicOnlyRoute({ children }: { children: ReactNode }) {

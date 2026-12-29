@@ -117,7 +117,7 @@ for (const [width, height] of [[390, 844], [1440, 900], [1366, 650], [844, 390]]
       expect(Math.max(...before)).toBeGreaterThan(0);
       const clinic = (await link.textContent())!;
       await link.click();
-      await expect(title(page)).toHaveText(clinic);
+      await expect(page.locator(".who1 .nm")).toHaveText(clinic);
       expect((await places()).slice(0, 2)).toEqual([0, 0]);
 
       if (back === "browser") await page.goBack();
