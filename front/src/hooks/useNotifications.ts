@@ -43,6 +43,7 @@ export function useNotifications(agentId: number | null) {
   };
   const markRead = (id: number) => mark([id]);
   const markAllRead = () => mark(rows.map((n) => n.id));
+  const hasLoaded = agentId !== null && loaded?.agentId === agentId;
 
-  return { notifications, unreadCount, markRead, markAllRead };
+  return { notifications, unreadCount, loaded: hasLoaded, markRead, markAllRead };
 }

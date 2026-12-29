@@ -674,3 +674,169 @@ test("signed-in notices: 0, 1 and 40 rows, one notice per alert without emoji, p
   await expect(page.locator("#bell .dot")).toHaveCount(0);
   expect(writes).toEqual([]);
 });
+
+test("signed-in /assistant keeps heading and back link with ListSkeleton while first /notifications request is held back", async ({
+  page,
+  baseURL,
+}) => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  await mockApi(page, baseURL!);
+  await page.route(
+    (url) => url.pathname === "/api/notifications",
+    async (route) => {
+      await pending;
+      await route.fulfill({
+        json: [
+          {
+            id: 50,
+            agent_id: 1,
+            alert_id: "1",
+            title: "Avís carregat",
+            body: "Detall carregat",
+            created_at: "2025-12-29T10:00:00Z",
+            read_at: null,
+          },
+        ],
+      });
+    },
+  );
+  await seedSession(page, "sales_delegate");
+  await page.addInitScript(() => {
+    sessionStorage.setItem("keepinibsa.preview", "1");
+    localStorage.setItem("app_lang", "ca");
+  });
+
+  await page.goto("/assistant");
+  await expect(page.locator(".asl .back")).toBeVisible();
+  await expect(page.locator(".asl h1")).toHaveText("Notificacions");
+  await expect(page.locator(".asl .row .sk").first()).toBeVisible();
+  await expect(page.locator(".asl .state")).toHaveCount(0);
+
+  release();
+  await expect(page.locator("#n50")).toBeVisible();
+  await expect(page.locator(".asl .row .sk")).toHaveCount(0);
+});
+
+test("signed-in /assistant keeps ListSkeleton when first /notifications fails and fills on next 60s poll", async ({
+  page,
+  baseURL,
+}) => {
+  let fail = true;
+  await page.clock.install();
+  await mockApi(page, baseURL!);
+  await page.route(
+    (url) => url.pathname === "/api/notifications",
+    async (route) => {
+      if (fail) {
+        await route.fulfill({ status: 500, json: { detail: "fail" } });
+        return;
+      }
+      await route.fulfill({
+        json: [
+          {
+            id: 51,
+            agent_id: 1,
+            alert_id: "1",
+            title: "Avís recuperat",
+            body: "Després de reintentar",
+            created_at: "2025-12-29T10:00:00Z",
+            read_at: null,
+          },
+        ],
+      });
+    },
+  );
+  await seedSession(page, "sales_delegate");
+  await page.addInitScript(() => {
+    sessionStorage.setItem("keepinibsa.preview", "1");
+    localStorage.setItem("app_lang", "ca");
+  });
+
+  await page.goto("/assistant");
+  await expect(page.locator(".asl .back")).toBeVisible();
+  await expect(page.locator(".asl h1")).toHaveText("Notificacions");
+  await expect(page.locator(".asl .row .sk").first()).toBeVisible();
+  await expect(page.locator(".asl .state")).toHaveCount(0);
+
+  fail = false;
+  await page.clock.fastForward(60_000);
+  await expect(page.locator("#n51")).toBeVisible();
+  await expect(page.locator(".asl .row .sk")).toHaveCount(0);
+});
+
+test("signed-in /assistant shows empty state once /notifications answers with zero rows", async ({
+  page,
+  baseURL,
+}) => {
+  const api = await mockApi(page, baseURL!);
+  api.mode = "empty";
+  await seedSession(page, "sales_delegate");
+  await page.addInitScript(() => {
+    sessionStorage.setItem("keepinibsa.preview", "1");
+    localStorage.setItem("app_lang", "ca");
+  });
+
+  await page.goto("/assistant");
+  await expect(page.locator(".asl .state h2")).toHaveText("No hi ha notificacions");
+  await expect(page.locator(".asl .row .sk")).toHaveCount(0);
+});
+
+test("signed-in changing delegate shows ListSkeleton rather than empty state before new /notifications answers", async ({
+  page,
+  baseURL,
+}) => {
+  let releaseSecond!: () => void;
+  const secondPending = new Promise<void>((resolve) => {
+    releaseSecond = resolve;
+  });
+
+  await mockApi(page, baseURL!);
+  await page.route(
+    (url) => url.pathname === "/api/notifications",
+    async (route) => {
+      const id = new URL(route.request().url()).searchParams.get("agent_id");
+      if (id === "2") {
+        await secondPending;
+        await route.fulfill({ json: [] });
+        return;
+      }
+      await route.fulfill({
+        json: [
+          {
+            id: 60,
+            agent_id: 1,
+            alert_id: "1",
+            title: "Avís del primer delegat",
+            body: "Cos",
+            created_at: "2025-12-29T10:00:00Z",
+            read_at: null,
+          },
+        ],
+      });
+    },
+  );
+  await seedSession(page, "sales_delegate");
+  await page.addInitScript(() => {
+    sessionStorage.setItem("keepinibsa.preview", "1");
+    localStorage.setItem("app_lang", "ca");
+  });
+
+  await page.goto("/dashboard");
+  await page.locator("#flt").click();
+  await page.locator("#del").selectOption("2");
+  await page.keyboard.press("Escape");
+
+  await page.locator("#bell").click();
+  await expect(page).toHaveURL(/\/assistant$/);
+  await expect(page.locator(".asl h1")).toHaveText("Notificacions");
+  await expect(page.locator(".asl .row .sk").first()).toBeVisible();
+  await expect(page.locator(".asl .state")).toHaveCount(0);
+
+  releaseSecond();
+  await expect(page.locator(".asl .state h2")).toHaveText("No hi ha notificacions");
+  await expect(page.locator(".asl .row .sk")).toHaveCount(0);
+});

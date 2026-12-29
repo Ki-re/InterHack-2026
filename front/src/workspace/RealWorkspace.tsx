@@ -129,7 +129,7 @@ function Delegate({ leave, children }: AreaProps) {
     () => (agents.data ? delegateData(rows.data ?? [], agents.data, delegateId, now) : noData(now)),
     [agents.data, rows.data, delegateId, now],
   );
-  const { notifications, markRead, markAllRead } = useNotifications(agent?.id ?? null);
+  const { notifications, loaded: noticesLoaded, markRead, markAllRead } = useNotifications(agent?.id ?? null);
 
   const workspace: Workspace = {
     ...useShared(data),
@@ -151,6 +151,7 @@ function Delegate({ leave, children }: AreaProps) {
       setChoice(id);
     },
     notices: toNotices(notifications, new Date()),
+    noticesLoaded,
     markRead: (id) => markRead(Number(id)),
     markAllRead,
     weekAgo: () => null, // `/alerts` has no dates to go back by
@@ -183,6 +184,7 @@ function Regional({ leave, children }: AreaProps) {
     delegateId: "",
     chooseDelegate: () => {},
     notices: [],
+    noticesLoaded: true,
     markRead: () => {},
     markAllRead: () => {},
     weekAgo: (list) => {

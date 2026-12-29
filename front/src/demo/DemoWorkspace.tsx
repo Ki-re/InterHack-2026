@@ -60,6 +60,7 @@ export function DemoWorkspace({ area, children }: { area: Workspace["role"]; chi
     chooseDelegate,
     newDelegate: { id: "new", name: t("ui.list.new_delegate") },
     notices,
+    noticesLoaded: true,
     markRead: (id) => markRead(id),
     markAllRead: () => markRead(...sent.map((n) => n.id)),
     kpis: demoKpis,

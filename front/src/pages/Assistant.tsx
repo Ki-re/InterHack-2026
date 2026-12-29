@@ -18,7 +18,7 @@ import { useWorkspace } from "@/workspace/WorkspaceContext";
 /** Notifications list (`/assistant`) and per-alert assistant conversation (`/assistant/:alertId`). */
 export function Assistant() {
   const { alertId } = useParams();
-  const { alerts, notices, today, state, retry, markRead, markAllRead } = useWorkspace();
+  const { alerts, notices, noticesLoaded, today, state, retry, markRead, markAllRead } = useWorkspace();
   const { t, language } = useTranslation();
   const go = useGo();
   const goClick = useGoClick();
@@ -94,8 +94,9 @@ export function Assistant() {
     );
   }
 
-  const empty = notices.length === 0;
-  const hasUnread = notices.some((n) => n.unread);
+  const waiting = !noticesLoaded;
+  const empty = !waiting && notices.length === 0;
+  const hasUnread = !waiting && notices.some((n) => n.unread);
 
   function handleOpenNotice(notice: Notice) {
     markRead(notice.id);
@@ -121,7 +122,9 @@ export function Assistant() {
           </Button>
         )}
       </div>
-      {empty ? (
+      {waiting ? (
+        <ListSkeleton />
+      ) : empty ? (
         <StateBox title={t("notification.empty")} body={t("ui.assist.empty_body")} />
       ) : (
         <NoticeList notices={notices} today={today} onOpen={handleOpenNotice} />
