@@ -381,3 +381,149 @@ test("no row rises after the empty state's button", async ({ page }) => {
     ),
   ).toBe(0);
 });
+
+async function openPreview(page: Page) {
+  await seedSession(page, "sales_delegate");
+  await page.addInitScript(() => sessionStorage.setItem("keepinibsa.preview", "1"));
+  await page.goto("/dashboard");
+}
+
+test("the preview switch decides between the new list and the old table", async ({ page, baseURL }) => {
+  await mockApi(page, baseURL!);
+  await seedSession(page, "sales_delegate");
+  await page.goto("/dashboard");
+  await expect(page.locator("table")).toBeVisible();
+  await expect(rows(page)).toHaveCount(0);
+
+  await page.evaluate(() => sessionStorage.setItem("keepinibsa.preview", "1"));
+  await page.reload();
+  await expect(rows(page).first()).toBeVisible();
+});
+
+test("signed-in values: 82 rows, reference date, 60-char name, null dates, 537 days at 360px, and Combined", async ({
+  page,
+  baseURL,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.setViewportSize({ width: 360, height: 740 });
+  await mockApi(page, baseURL!);
+  await openPreview(page);
+
+  await expect(counts(page)).toHaveText(["26", "54", "1", "1"]);
+  await expect(page.locator("#ref")).toHaveText("Dades fins al 29 de desembre del 2025");
+  await expect(rows(page).last().locator(".nm")).toHaveText("Clínica de prova 003");
+  await expect(rows(page).last().locator(".ld")).toHaveText("");
+  await expect(rows(page).last().locator("p")).toHaveText("No hi ha dates de comanda per a aquesta alerta.");
+
+  await page.locator("#t-rest").click();
+  await expect(rows(page).first().locator(".nm")).toHaveText("Clínica Dental $& Associats");
+  await expect(rows(page).first().locator(".ld b")).toHaveText("537");
+  const fits360 = await page.evaluate(() => {
+    const first = document.querySelector(".row")!;
+    const lead = first.querySelector(".ld")!.getBoundingClientRect();
+    const num = first.querySelector(".ld b")!.getBoundingClientRect();
+    const body = first.children[1].getBoundingClientRect();
+    return {
+      doc: document.documentElement.scrollWidth,
+      main: document.querySelector("#main")!.scrollWidth,
+      leadRight: Math.round(lead.right),
+      numRight: Math.round(num.right),
+      bodyLeft: Math.round(body.left),
+    };
+  });
+  expect(fits360.doc).toBe(360);
+  expect(fits360.main).toBe(360);
+  expect(fits360.numRight).toBeLessThanOrEqual(fits360.leadRight + 1);
+  expect(fits360.leadRight).toBeLessThan(fits360.bodyLeft);
+
+  await expect(page.getByText("Clínica Dental de Prova amb un Nom Molt Llarg de la Plana 04")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+
+  await page.locator("#flt").click();
+  await expect(page.locator("#type option")).toHaveText(["Tots", "Total", "Producte", "Segment", "Combinat"]);
+  await page.locator("#type").selectOption("combined");
+  await expect(rows(page).first().locator(".nm")).toHaveText("Clínica de prova 002");
+  expect(errors).toEqual([]);
+});
+
+test("in the demo there is no reference date line and no Combined filter", async ({ page }) => {
+  await enterDemo(page, "delegate");
+  await expect(page.locator("#ref")).toHaveCount(0);
+  await page.locator("#flt").click();
+  await expect(page.locator("#type option")).toHaveText(["Tots", "Total", "Producte", "Segment"]);
+});
+
+test("signed-in loading shows four skeleton rows without filters or tabs", async ({ page, baseURL }) => {
+  const api = await mockApi(page, baseURL!);
+  api.mode = "hang";
+  await openPreview(page);
+
+  await expect(title(page)).toHaveText("Carregant alertes…");
+  await expect(page.locator(".row .sk")).toHaveCount(12);
+  await expect(page.locator("#flt, [role='tab'], #ord, #ref")).toHaveCount(0);
+});
+
+test("signed-in first load fails, then retry loads the 82 rows", async ({ page, baseURL }) => {
+  const api = await mockApi(page, baseURL!);
+  api.mode = "error";
+  await openPreview(page);
+
+  await expect(title(page)).toHaveText("Alertes comercials");
+  await expect(page.locator(".state h2")).toHaveText("No s’han pogut carregar les alertes");
+  await expect(page.locator(".state p")).toContainText("Les gestions que ja has guardat no es perden.");
+  await expect(page.locator("#flt, [role='tab'], #ord, #ref")).toHaveCount(0);
+
+  api.mode = "ok";
+  await page.locator(".state button").click();
+  await expect(counts(page)).toHaveText(["26", "54", "1", "1"]);
+  await expect(page.locator("#ref")).toBeVisible();
+});
+
+test("signed-in refresh that fails leaves all 82 rows on screen", async ({ page, baseURL }) => {
+  const api = await mockApi(page, baseURL!);
+  const path = "/alerts?agent_id=1";
+  const asked = () => api.requests.filter((r) => r.path === path).length;
+  const answered = () => page.waitForResponse((r) => r.url().endsWith(`/api${path}`));
+  await page.clock.install();
+  await openPreview(page);
+  await expect(counts(page)).toHaveText(["26", "54", "1", "1"]);
+  expect(asked()).toBe(1);
+
+  api.mode = "error";
+  await page.clock.fastForward(70_000);
+  const refresh = answered();
+  await page.context().setOffline(true);
+  await page.context().setOffline(false);
+  await (await refresh).finished();
+  const retry = answered();
+  await page.clock.fastForward(5_000);
+  await (await retry).finished();
+  expect(asked()).toBe(3);
+  await page.clock.runFor(1_000);
+
+  await expect(counts(page)).toHaveText(["26", "54", "1", "1"]);
+  await expect(rows(page).first()).toBeVisible();
+  await expect(page.locator(".state")).toHaveCount(0);
+});
+
+test("signed-in delegate with no alerts shows empty state with no old rows and button to another delegate", async ({
+  page,
+  baseURL,
+}) => {
+  await mockApi(page, baseURL!);
+  await openPreview(page);
+  await expect(counts(page)).toHaveText(["26", "54", "1", "1"]);
+
+  await page.locator("#flt").click();
+  await page.locator("#del").selectOption("3");
+  await expect(title(page)).toHaveText("Alertes comercials");
+  await expect(rows(page)).toHaveCount(0);
+  await expect(page.locator("[role='tab'], #ord, #ref")).toHaveCount(0);
+  await expect(page.locator(".state h2")).toHaveText("Aquest delegat encara no té alertes");
+  await expect(page.locator(".state .btn")).toHaveText("Veure el Delegat de prova 1");
+
+  await page.locator(".state .btn").click();
+  await expect(counts(page)).toHaveText(["26", "54", "1", "1"]);
+  await expect(rows(page).first()).toBeVisible();
+});

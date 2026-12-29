@@ -14,14 +14,16 @@ export const NO_FILTER: Filter = { q: "", type: "all" };
 /** How many filters narrow the list. The delegate is not one. */
 export const filterCount = ({ q, type }: Filter) => Number(type !== "all") + Number(q.trim() !== "");
 
-const TYPES = ["total", "product", "segment"] as const;
+const DEMO_TYPES = ["total", "product", "segment"] as const;
+const REAL_TYPES = ["total", "product", "segment", "combined"] as const;
 
 type FiltersProps = { filter: Filter; onChange: (filter: Filter) => void };
 
 /** `#flt` and its popover (D567). Both sit in `.dh`, which the popover is placed against. */
 export function Filters({ filter, onChange }: FiltersProps) {
   const { t } = useTranslation();
-  const { org, delegateId, chooseDelegate, newDelegate } = useWorkspace();
+  const { mode, org, delegateId, chooseDelegate, newDelegate } = useWorkspace();
+  const types = mode === "real" ? REAL_TYPES : DEMO_TYPES;
   const [open, setOpen] = useState(false);
   const count = filterCount(filter);
 
@@ -79,9 +81,9 @@ export function Filters({ filter, onChange }: FiltersProps) {
             onChange={(event) => onChange({ ...filter, type: event.target.value as Filter["type"] })}
           >
             <option value="all">{t("ui.list.all")}</option>
-            {TYPES.map((type) => (
+            {types.map((type) => (
               <option key={type} value={type}>
-                {t(`churn_type.${type}`)}
+                {type === "combined" ? t("ui.real.combined") : t(`churn_type.${type}`)}
               </option>
             ))}
           </select>

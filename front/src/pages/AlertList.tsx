@@ -6,12 +6,14 @@ import { useOutletContext } from "react-router-dom";
 
 import { AlertItem } from "@/components/alerts/AlertItem";
 import { filterCount, Filters, NO_FILTER, type Filter } from "@/components/alerts/Filters";
+import { ListSkeleton } from "@/components/alerts/ListSkeleton";
 import { MoreMetrics } from "@/components/alerts/MoreMetrics";
 import { inTab, Tabs, type TabId } from "@/components/alerts/Tabs";
 import { StateBox } from "@/components/shell/StateBox";
 import { useToast } from "@/components/shell/Toast";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/contexts/LanguageContext";
+import { formatDay } from "@/domain/dates";
 import { isLate } from "@/domain/sentences";
 import type { Alert } from "@/domain/types";
 import { endEntrance, entrance } from "@/lib/navigate";
@@ -38,8 +40,20 @@ function byTab(tab: TabId) {
 }
 
 export function AlertList() {
-  const { t } = useTranslation();
-  const { alerts, today, recover, kpis, org, delegateId, chooseDelegate, newDelegate } = useWorkspace();
+  const { t, language } = useTranslation();
+  const {
+    alerts,
+    today,
+    referenceDate,
+    state,
+    retry,
+    recover,
+    kpis,
+    org,
+    delegateId,
+    chooseDelegate,
+    newDelegate,
+  } = useWorkspace();
   const toast = useToast();
   const memory = useOutletContext<ListMemory>();
   const [tab, setTab] = useState(memory.tab);
@@ -72,8 +86,12 @@ export function AlertList() {
   const figures = kpis(alerts);
   const total = inThisTab.length; // the title ignores the filters (7.2)
   const count = total === 1 ? "one" : "other";
-  // "Delegat nou, sense cartera": no tabs, no order line, no metrics
-  const noPortfolio = delegateId === newDelegate?.id;
+  const loading = state === "loading";
+  const errored = state === "error";
+  // "Delegat nou, sense cartera" in the demo, or an API delegate with no alerts
+  const empty = state === "ready" && (delegateId === newDelegate?.id || alerts.length === 0);
+  const bad = loading || errored || empty;
+  const otherDelegate = org.delegates.find((d) => d.id !== delegateId);
 
   function narrow(next: Filter) {
     endEntrance();
@@ -87,9 +105,9 @@ export function AlertList() {
   }
 
   // The click also closes the popover; the button goes away, so the focus goes to the screen.
-  function seeFirst() {
+  function seeDelegate(id: string) {
     endEntrance();
-    chooseDelegate(org.delegates[0].id);
+    chooseDelegate(id);
     document.getElementById("main")!.focus({ preventScroll: true });
   }
 
@@ -121,7 +139,9 @@ export function AlertList() {
       <div className="dh">
         <div>
           <h1 className="h1">
-            {noPortfolio ? (
+            {loading ? (
+              t("ui.list.loading")
+            ) : bad ? (
               t("dashboard.table.title")
             ) : total ? (
               <>
@@ -132,27 +152,50 @@ export function AlertList() {
               t(`ui.list.${tab}_zero`)
             )}
           </h1>
-          {!noPortfolio && (
-            <p className="ord" id="ord">
-              {t(`ui.list.${ORDER[tab]}`)}
-            </p>
+          {!bad && (
+            <>
+              <p className="ord" id="ord">
+                {t(`ui.list.${ORDER[tab]}`)}
+              </p>
+              {referenceDate && (
+                <p className="note" id="ref">
+                  {t("ui.real.reference", {
+                    date: formatDay(referenceDate, 0, language, {
+                      day: "numeric",
+                      month: "long",
+                      year: "numeric",
+                    }),
+                  })}
+                </p>
+              )}
+            </>
           )}
         </div>
-        <Filters filter={filter} onChange={narrow} />
+        {!loading && !errored && <Filters filter={filter} onChange={narrow} />}
       </div>
-      {noPortfolio ? <div /> : <Tabs tab={tab} alerts={alerts} onSelect={select} />}
+      {bad ? <div /> : <Tabs tab={tab} alerts={alerts} onSelect={select} />}
       <div
         className="scr"
         id="tb"
-        role={noPortfolio ? undefined : "tabpanel"}
-        aria-labelledby={noPortfolio ? undefined : `t-${tab}`}
+        role={bad ? undefined : "tabpanel"}
+        aria-labelledby={bad ? undefined : `t-${tab}`}
         ref={scr}
       >
-        {noPortfolio ? (
+        {loading ? (
+          <ListSkeleton />
+        ) : errored ? (
+          <StateBox
+            title={t("ui.list.error")}
+            body={`${t("ui.state.check_connection")} ${t("ui.list.error_safe")}`}
+            onRetry={retry}
+          />
+        ) : empty ? (
           <StateBox title={t("ui.list.empty_title")} body={t("ui.list.empty_body")}>
-            <Button type="button" variant="secondary" onClick={seeFirst}>
-              {`${t("ui.list.see")} ${org.delegates[0].name}`}
-            </Button>
+            {otherDelegate && (
+              <Button type="button" variant="secondary" onClick={() => seeDelegate(otherDelegate.id)}>
+                {`${t("ui.list.see")} ${otherDelegate.name}`}
+              </Button>
+            )}
           </StateBox>
         ) : (
           <>
