@@ -256,3 +256,16 @@ test("a week ago", () => {
   expect(before[0].history).toEqual([]);
   expect(regionalData(response, NOW).alerts[3].overdue).toBe(true);
 });
+
+test("regionalData org has managers 11 and 12 and delegates 1 to 3 with the mock names under their managers", () => {
+  const { org } = regionalData(regionalResponse, NOW);
+  expect(org.managers).toEqual([
+    { id: "11", name: "Cap de zona de prova 11", zone: "south" },
+    { id: "12", name: "Cap de zona de prova 12", zone: "east" },
+  ]);
+  expect(org.delegates).toEqual([
+    { id: "1", name: "Delegat de prova 1", managerId: "11" },
+    { id: "2", name: "Delegat de prova 2", managerId: "11" },
+    { id: "3", name: "Delegat de prova 3", managerId: "12" },
+  ]);
+});

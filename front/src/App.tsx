@@ -16,18 +16,21 @@ import { NO_FILTER } from "@/components/alerts/Filters";
 import { AppShell } from "@/components/shell/AppShell";
 import { Bell } from "@/components/shell/Header";
 import { Stage } from "@/components/shell/Stage";
+import { type View } from "@/components/shell/ViewSwitch";
 import { AgentProvider, useAgent } from "@/contexts/AgentContext";
 import { DemoModeProvider } from "@/contexts/DemoModeContext";
 import { LanguageProvider, useTranslation } from "@/contexts/LanguageContext";
 import { DemoWorkspace } from "@/demo/DemoWorkspace";
 import { useDemoRole } from "@/demo/session";
+import { parseLevel, writeLevel } from "@/domain/levels";
 import { useGo, watchHistory } from "@/lib/navigate";
 import { AlertDetail } from "@/pages/AlertDetail";
 import { AlertList, type ListMemory } from "@/pages/AlertList";
 import { Assistant } from "@/pages/Assistant";
-import { DemoStub, ScreenStub } from "@/pages/DemoStub";
+import { DemoStub } from "@/pages/DemoStub";
 import { Landing } from "@/pages/Landing";
 import { Login } from "@/pages/Login";
+import { Regional, RegionalMapView, RegionalPlaceholder } from "@/pages/Regional";
 import { RegionalDashboard } from "@/pages/RegionalDashboard";
 import { RealWorkspace } from "@/workspace/RealWorkspace";
 import { useWorkspace } from "@/workspace/WorkspaceContext";
@@ -60,8 +63,12 @@ const router = createBrowserRouter(
         <Route path="/assistant/:alertId" element={<Assistant />} />
         <Route
           path="/regional-dashboard"
-          element={<Screen page={<ScreenStub title="app.regional_dashboard" />} old={<RegionalDashboard />} />}
-        />
+          element={<Screen page={<Regional />} old={<RegionalDashboard />} />}
+        >
+          <Route index element={<RegionalMapView />} />
+          <Route path="table" element={<RegionalPlaceholder titleKey="ui.reg.table" />} />
+          <Route path="clinics" element={<RegionalPlaceholder titleKey="ui.reg.clinics" />} />
+        </Route>
       </Route>
       <Route path="*" element={<FallbackRedirect />} />
     </Route>,
@@ -122,17 +129,27 @@ function SessionLayout() {
 
 function WorkspaceShell() {
   const { t } = useTranslation();
-  const { mode, role, org, delegateId, newDelegate, notices, leave } = useWorkspace();
+  const { mode, role, org, alerts, state, delegateId, newDelegate, notices, leave } = useWorkspace();
   const regional = role === "regional";
   const delegate = delegateId === newDelegate?.id ? newDelegate : org.delegates.find((d) => d.id === delegateId);
   // What the list keeps while the other screens are open. This effect runs after those of the page
   // inside, so the list still reads the screen it comes from.
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const list = useRef<ListMemory>({ tab: "now", more: false, filter: NO_FILTER }).current;
   useLayoutEffect(() => {
     list.from = pathname;
     list.cur = matchPath("/dashboard/alerts/:alertId", pathname)?.params.alertId ?? list.cur;
   }, [list, pathname]);
+
+  const query = state === "ready" ? writeLevel(parseLevel(search, org, alerts)) : search.replace(/^\?/, "");
+  const suffix = query ? `?${query}` : "";
+  const views: View[] = regional
+    ? [
+        { id: "map", to: `/regional-dashboard${suffix}`, label: t("ui.reg.map") },
+        { id: "table", to: `/regional-dashboard/table${suffix}`, label: t("ui.reg.table") },
+        { id: "clinics", to: `/regional-dashboard/clinics${suffix}`, label: t("ui.reg.clinics") },
+      ]
+    : [];
 
   return (
     <AppShell
@@ -141,8 +158,17 @@ function WorkspaceShell() {
       label={regional ? t("app.regional_dashboard") : (delegate?.name ?? "")}
       onExit={leave}
       bell={regional ? null : <Bell unread={notices.filter((n) => n.unread).length} />}
+      views={views}
       className={
-        pathname === "/dashboard" ? "dash" : pathname.startsWith("/dashboard/alerts/") ? "detv" : undefined
+        pathname === "/dashboard"
+          ? "dash"
+          : pathname.startsWith("/dashboard/alerts/")
+            ? "detv"
+            : pathname === "/regional-dashboard" && state !== "error"
+              ? "regv"
+              : pathname.startsWith("/regional-dashboard/") && state !== "error"
+                ? "rgt"
+                : undefined
       }
     >
       <Outlet context={list} />

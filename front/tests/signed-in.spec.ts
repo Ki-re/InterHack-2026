@@ -349,10 +349,10 @@ test("signed-in regional manager stays on old regional page with old shell, prev
   await expect(page.locator("#bell")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Notificacions" })).toHaveCount(0);
 
-  // With preview switch: regional path still serves the preview stub until T22b.
+  // With preview switch: regional path renders the new regional screen until T22b.
   await page.evaluate(() => sessionStorage.setItem("keepinibsa.preview", "1"));
   await page.reload();
-  await expect(page.locator("#state")).toHaveText("ready 11");
+  await expect(page.locator("#ph")).toHaveText("Totes les regions");
   await page.evaluate(() => sessionStorage.removeItem("keepinibsa.preview"));
 
   // Delegate paths show the delegate screens and delegate bell regardless of role.
