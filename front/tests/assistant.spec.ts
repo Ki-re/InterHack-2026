@@ -436,3 +436,241 @@ test("question voice flow: blocks media APIs and network writes in demo and sign
     [],
   );
 });
+
+test("demo notices: 3 unread, announced to screen readers, mark read alone and read all update bell and hide button", async ({
+  page,
+}) => {
+  await enterDemo(page, "delegate");
+
+  const bell = page.locator("#bell");
+  await expect(bell).toHaveAttribute("aria-label", "Notificacions, 3 sense llegir");
+  await expect(bell.locator(".dot")).toHaveText("3");
+
+  await bell.click();
+  await expect(page).toHaveURL(/\/assistant$/);
+  await expect(page.locator("html")).toHaveAttribute("data-dir", "fwd");
+  await expect(page.locator(".asl .nl li")).toHaveCount(5);
+  await expect(page.locator(".asl .nl li.un")).toHaveCount(3);
+  await expect(page.locator("#n1 .sr")).toHaveText(" (no llegida)");
+
+  const axeList = await new AxeBuilder({ page }).include("#main").analyze();
+  expect(axeList.violations).toEqual([]);
+
+  // Click unread notice 1 -> marks read, bell drops to 2, opens /assistant/1, back sets data-dir="back".
+  await page.locator("#n1").click();
+  await expect(page).toHaveURL(/\/assistant\/1$/);
+  await expect(bell.locator(".dot")).toHaveText("2");
+  await expect(bell).toHaveAttribute("aria-label", "Notificacions, 2 sense llegir");
+
+  await page.locator(".asc .back").click();
+  await expect(page).toHaveURL(/\/assistant$/);
+  await expect(page.locator("html")).toHaveAttribute("data-dir", "back");
+  await expect(page.locator("#n1").locator("..")).not.toHaveClass(/\bun\b/);
+  await expect(page.locator(".asl .nl li.un")).toHaveCount(2);
+
+  // Mark all read -> removes unread dots, bell dot disappears, button hides, focus moves to #main.
+  const readAll = page.locator(".asl .dh button");
+  await expect(readAll).toBeVisible();
+  await readAll.click();
+  await expect(readAll).toHaveCount(0);
+  await expect(page.locator(".asl .nl li.un")).toHaveCount(0);
+  await expect(bell.locator(".dot")).toHaveCount(0);
+  await expect(bell).toHaveAttribute("aria-label", "Notificacions, 0 sense llegir");
+  await expect(page.locator("#main")).toBeFocused();
+});
+
+test("assistant page shares conversation and mute state with the drawer, and links back to the alert", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await enterDemo(page, "delegate");
+  await page.locator("#c1").click();
+  await page.locator("#b-ai").click();
+
+  await page.locator("#din").fill("Pregunta des del calaix");
+  await page.keyboard.press("Enter");
+  await page.locator("#dmute").click();
+  await expect(page.locator("#dmute")).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+
+  await page.locator("#bell").click();
+  await page.locator("#n1").click();
+  await expect(page).toHaveURL(/\/assistant\/1$/);
+
+  const axeChat = await new AxeBuilder({ page }).include("#main").analyze();
+  expect(axeChat.violations).toEqual([]);
+
+  // Conversation and shared mute carry over from the drawer.
+  await expect(page.locator(".asc .chat .msg.u").last()).toHaveText("Pregunta des del calaix");
+  await expect(page.locator(".asc #amute")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#aplay")).toHaveCount(0);
+
+  await page.locator("#amute").click();
+  await expect(page.locator("#aplay")).toBeVisible();
+  await page.locator("#aplay").click();
+  await expect(page.locator("#aplay")).toHaveText("Aturar (mostra sense so)");
+  await page.clock.fastForward(6_000);
+  await expect(page.locator("#aplay")).toHaveText("Escoltar resposta");
+
+  // "Veure alerta" goes to alert detail and missing alert shows alert_missing state.
+  await page.locator('.asc .chh a.btn[href="/dashboard/alerts/1"]').click();
+  await expect(page).toHaveURL(/\/dashboard\/alerts\/1$/);
+
+  await page.goto("/assistant/9999");
+  await expect(page.locator(".asc .state h2")).toHaveText("Aquesta alerta no existeix");
+});
+
+test("demo read marks stay isolated per delegate (900) and new delegate shows empty notices without bell number", async ({
+  page,
+}) => {
+  await enterDemo(page, "delegate");
+
+  // Switch to delegate 1 (notices 900..903, 2 unread).
+  await page.locator("#flt").click();
+  await page.locator("#del").selectOption("1");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#bell .dot")).toHaveText("2");
+
+  await page.locator("#bell").click();
+  await page.locator("#n900").click();
+  await expect(page.locator("#bell .dot")).toHaveText("1");
+
+  // Switch to delegate 3 (also has notice 900): notice 900 is still unread.
+  await page.locator(".asc .back").click();
+  await page.locator(".asl .back").click();
+  await page.locator("#flt").click();
+  await page.locator("#del").selectOption("3");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#bell .dot")).toHaveText("2");
+  await page.locator("#bell").click();
+  await expect(page.locator("#n900").locator("..")).toHaveClass(/\bun\b/);
+
+  // New delegate has no bell badge and /assistant shows empty state.
+  await page.locator(".asl .back").click();
+  await page.locator("#flt").click();
+  await page.locator("#del").selectOption("new");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#bell .dot")).toHaveCount(0);
+  await page.locator("#bell").click();
+  await expect(page.locator(".asl .state h2")).toHaveText("No hi ha notificacions");
+});
+
+test("signed-in notices: 0, 1 and 40 rows, one notice per alert without emoji, plain text, failed poll keeps list and 60s poll preserves read marks", async ({
+  page,
+  baseURL,
+}) => {
+  type RawNotice = {
+    id: number;
+    agent_id: number;
+    alert_id: string;
+    title: string;
+    body: string;
+    created_at: string;
+    read_at: string | null;
+  };
+  let mockNotices: RawNotice[] = [];
+  let failNotices = false;
+  const writes: string[] = [];
+
+  await page.clock.install();
+  await mockApi(page, baseURL!);
+  await page.route(
+    (url) => url.pathname === "/api/notifications",
+    async (route) => {
+      if (route.request().method() !== "GET") {
+        writes.push(`${route.request().method()} ${route.request().url()}`);
+      }
+      if (failNotices) {
+        await route.fulfill({ status: 500, json: { detail: "fail" } });
+        return;
+      }
+      await route.fulfill({ json: mockNotices });
+    },
+  );
+  page.on("request", (req) => {
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method())) {
+      writes.push(`${req.method()} ${req.url()}`);
+    }
+  });
+
+  // 0 notices
+  await seedSession(page, "sales_delegate");
+  await page.addInitScript(() => {
+    sessionStorage.removeItem("keepinibsa.demo");
+    localStorage.setItem("app_lang", "ca");
+    sessionStorage.setItem("keepinibsa.preview", "1");
+  });
+  await page.goto("/assistant");
+  await expect(page.locator(".asl .state h2")).toHaveText("No hi ha notificacions");
+  await expect(page.locator("#bell .dot")).toHaveCount(0);
+
+  // 1 notice with leading emoji, HTML tags in text, plus an older duplicate row for same alert_id.
+  mockNotices = [
+    {
+      id: 10,
+      agent_id: 1,
+      alert_id: "1",
+      title: "🔔 <b>Antiga</b>",
+      body: "Cos antic",
+      created_at: "2025-12-28T08:00:00Z",
+      read_at: null,
+    },
+    {
+      id: 11,
+      agent_id: 1,
+      alert_id: "1",
+      title: "🚨 <b>Nou avís</b> <img src=x>",
+      body: "<i>Cos pla</i> *no rich*",
+      created_at: "2025-12-28T10:00:00Z",
+      read_at: null,
+    },
+  ];
+  await page.clock.fastForward(60_000);
+  await expect(page.locator(".asl .nl li")).toHaveCount(1);
+  await expect(page.locator("#n11 b")).toContainText("<b>Nou avís</b> <img src=x>");
+  await expect(page.locator("#n11")).not.toContainText("🔔");
+  await expect(page.locator("#n11")).not.toContainText("🚨");
+  await expect(page.locator("#n11 span")).toHaveText("<i>Cos pla</i> *no rich*");
+  await expect(page.locator("#n11 img")).toHaveCount(0);
+  await expect(page.locator("#bell .dot")).toHaveText("1");
+
+  // Mark notice 11 read, fail next poll (list stays as it is), then succeed next poll (stays read, 0 writes).
+  await page.locator("#n11").click();
+  await expect(page).toHaveURL(/\/assistant\/1$/);
+  await page.locator(".asc .back").click();
+  await expect(page.locator("#n11").locator("..")).not.toHaveClass(/\bun\b/);
+  await expect(page.locator("#bell .dot")).toHaveCount(0);
+
+  failNotices = true;
+  await page.clock.fastForward(60_000);
+  await expect(page.locator(".asl .nl li")).toHaveCount(1);
+  await expect(page.locator("#n11").locator("..")).not.toHaveClass(/\bun\b/);
+
+  // Succeed poll with 40 notices (plus notice 11 still present -> stays read; mark all stays read after poll).
+  failNotices = false;
+  mockNotices = [
+    mockNotices[1],
+    ...Array.from({ length: 39 }, (_, i) => ({
+      id: 100 + i,
+      agent_id: 1,
+      alert_id: String(i + 2),
+      title: `Avís ${i + 2}`,
+      body: `Detall ${i + 2}`,
+      created_at: "2025-12-28T09:00:00Z",
+      read_at: null,
+    })),
+  ];
+  await page.clock.fastForward(60_000);
+  await expect(page.locator(".asl .nl li")).toHaveCount(40);
+  await expect(page.locator("#n11").locator("..")).not.toHaveClass(/\bun\b/);
+  await expect(page.locator("#bell .dot")).toHaveText("39");
+
+  await page.locator(".asl .dh button").click();
+  await expect(page.locator(".asl .nl li.un")).toHaveCount(0);
+  await expect(page.locator("#bell .dot")).toHaveCount(0);
+
+  await page.clock.fastForward(60_000);
+  await expect(page.locator(".asl .nl li.un")).toHaveCount(0);
+  await expect(page.locator("#bell .dot")).toHaveCount(0);
+  expect(writes).toEqual([]);
+});

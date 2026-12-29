@@ -1,4 +1,4 @@
-import { useRef, useState, type RefObject } from "react";
+import { useState, type RefObject } from "react";
 
 import { useToast } from "@/components/shell/Toast";
 import { Button } from "@/components/ui/button";
@@ -6,41 +6,32 @@ import { Icon } from "@/components/ui/icon";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { useWorkspace } from "@/workspace/WorkspaceContext";
 
-import { Recorder, useRecorder } from "./Recorder";
+import { Recorder, type useRecorder } from "./Recorder";
 
 const MAX_QUESTION_LENGTH = 500;
 
 type ComposerProps = {
   prefix: "d" | "a";
   clinicName: string;
-  active: boolean;
   inputRef: RefObject<HTMLInputElement | null>;
+  micRef: RefObject<HTMLButtonElement | null>;
+  recorder: ReturnType<typeof useRecorder>;
   onSubmit: (question: string) => void;
-  onVoiceQuestion: () => void;
 };
 
 /** Assistant question form with 500-character limit, sample voice recorder, and disclaimer (D474, D480-483). */
 export function Composer({
   prefix,
   clinicName,
-  active,
   inputRef,
+  micRef,
+  recorder,
   onSubmit,
-  onVoiceQuestion,
 }: ComposerProps) {
   const { t } = useTranslation();
   const { mode } = useWorkspace();
   const toast = useToast();
   const [value, setValue] = useState("");
-  const micRef = useRef<HTMLButtonElement>(null);
-
-  const recorder = useRecorder({
-    kind: "question",
-    active,
-    onFinishTranscribe: onVoiceQuestion,
-    onFocusInput: () => inputRef.current?.focus({ preventScroll: true }),
-    onRestoreTrigger: () => micRef.current?.focus({ preventScroll: true }),
-  });
 
   function startRecording() {
     if (mode !== "demo") {

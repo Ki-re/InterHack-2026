@@ -6,7 +6,6 @@ import { mockApi } from "./support/api";
 import { seedSession, type Role } from "./support/flows";
 
 const screens: { role: Role; path: string; data: string; ready: string }[] = [
-  { role: "sales_delegate", path: "/assistant", data: "/alerts?agent_id=1", ready: "ready 82" },
   { role: "regional_manager", path: "/regional-dashboard", data: "/regional-dashboard", ready: "ready 11" },
 ];
 

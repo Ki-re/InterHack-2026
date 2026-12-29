@@ -24,6 +24,7 @@ import { useDemoRole } from "@/demo/session";
 import { useGo, watchHistory } from "@/lib/navigate";
 import { AlertDetail } from "@/pages/AlertDetail";
 import { AlertList, type ListMemory } from "@/pages/AlertList";
+import { Assistant } from "@/pages/Assistant";
 import { Dashboard } from "@/pages/Dashboard";
 import { DemoStub, ScreenStub } from "@/pages/DemoStub";
 import { Landing } from "@/pages/Landing";
@@ -58,7 +59,11 @@ const router = createBrowserRouter(
         <Route path="/dashboard/alerts/:alertId" element={<Screen page={<AlertDetail />} old={<FallbackRedirect />} />} />
         <Route
           path="/assistant"
-          element={<Screen page={<ScreenStub title="notification.title" />} old={<FallbackRedirect />} />}
+          element={<Screen page={<Assistant />} old={<FallbackRedirect />} />}
+        />
+        <Route
+          path="/assistant/:alertId"
+          element={<Screen page={<Assistant />} old={<FallbackRedirect />} />}
         />
         <Route
           path="/regional-dashboard"

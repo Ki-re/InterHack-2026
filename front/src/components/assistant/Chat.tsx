@@ -9,6 +9,7 @@ import { FIRST_CHAT, useWorkspace, type Question } from "@/workspace/WorkspaceCo
 
 import { Composer } from "./Composer";
 import { Player } from "./Player";
+import { useRecorder } from "./Recorder";
 import { Suggestions } from "./Suggestions";
 
 function churnTypeText(type: Alert["type"], t: (key: string) => string): string {
@@ -65,6 +66,7 @@ export function Chat({ alert, prefix, active = true }: ChatProps) {
   const speaker: Speaker = { t, today, language };
   const chatRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const micRef = useRef<HTMLButtonElement>(null);
   const prevCount = useRef<number | null>(null);
   const prevAlert = useRef(alert.id);
 
@@ -87,6 +89,14 @@ export function Chat({ alert, prefix, active = true }: ChatProps) {
   function submitQuestion(question: Question) {
     ask(alert.id, question);
   }
+
+  const recorder = useRecorder({
+    kind: "question",
+    active,
+    onFinishTranscribe: () => submitQuestion(1),
+    onFocusInput: () => inputRef.current?.focus({ preventScroll: true }),
+    onRestoreTrigger: () => micRef.current?.focus({ preventScroll: true }),
+  });
 
   return (
     <>
@@ -118,21 +128,23 @@ export function Chat({ alert, prefix, active = true }: ChatProps) {
             </Fragment>
           );
         })}
-        <Suggestions
-          items={remaining}
-          onPick={(index) => {
-            submitQuestion(index);
-            inputRef.current?.focus({ preventScroll: true });
-          }}
-        />
+        {recorder.phase === "idle" && (
+          <Suggestions
+            items={remaining}
+            onPick={(index) => {
+              submitQuestion(index);
+              inputRef.current?.focus({ preventScroll: true });
+            }}
+          />
+        )}
       </div>
       <Composer
         prefix={prefix}
         clinicName={alert.clinicName}
-        active={active}
         inputRef={inputRef}
+        micRef={micRef}
+        recorder={recorder}
         onSubmit={submitQuestion}
-        onVoiceQuestion={() => submitQuestion(1)}
       />
     </>
   );
