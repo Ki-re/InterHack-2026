@@ -94,7 +94,7 @@ test("a regional demo has no bell, and leaving it ends on the landing page", asy
   await expect(page.locator(".hd .role")).toHaveText("Direcció regional");
   await expect(page).toHaveTitle("Direcció regional, KeepInibsa");
   await expect(bell(page)).toHaveCount(0);
-  await expect(page.locator(".shell")).not.toHaveClass(/\brg\b/); // no view switch yet
+  await expect(page.locator(".shell")).toHaveClass(/\brg\b/);
 
   await bar(page).getByRole("button").click();
   await expect(page).toHaveURL(/\/$/);

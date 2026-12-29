@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Outlet, useLocation, useOutletContext } from "react-router-dom";
 
+import { Panel } from "@/components/regional/Panel";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useTranslation } from "@/contexts/LanguageContext";
@@ -188,14 +189,11 @@ export function Regional() {
 }
 
 export function RegionalMapView() {
-  const { t } = useTranslation();
   return (
     <>
       <div className="mapw" />
       <section className="pn" id="pn">
-        <h1 id="ph" tabIndex={-1}>
-          {t("regional_dashboard.all_regions")}
-        </h1>
+        <Panel />
       </section>
     </>
   );
