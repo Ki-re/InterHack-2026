@@ -25,7 +25,6 @@ import { useGo, watchHistory } from "@/lib/navigate";
 import { AlertDetail } from "@/pages/AlertDetail";
 import { AlertList, type ListMemory } from "@/pages/AlertList";
 import { Assistant } from "@/pages/Assistant";
-import { Dashboard } from "@/pages/Dashboard";
 import { DemoStub, ScreenStub } from "@/pages/DemoStub";
 import { Landing } from "@/pages/Landing";
 import { Login } from "@/pages/Login";
@@ -55,16 +54,10 @@ const router = createBrowserRouter(
         }
       />
       <Route element={<SessionLayout />}>
-        <Route path="/dashboard" element={<Screen page={<AlertList />} old={<Dashboard />} />} />
-        <Route path="/dashboard/alerts/:alertId" element={<Screen page={<AlertDetail />} old={<FallbackRedirect />} />} />
-        <Route
-          path="/assistant"
-          element={<Screen page={<Assistant />} old={<FallbackRedirect />} />}
-        />
-        <Route
-          path="/assistant/:alertId"
-          element={<Screen page={<Assistant />} old={<FallbackRedirect />} />}
-        />
+        <Route path="/dashboard" element={<AlertList />} />
+        <Route path="/dashboard/alerts/:alertId" element={<AlertDetail />} />
+        <Route path="/assistant" element={<Assistant />} />
+        <Route path="/assistant/:alertId" element={<Assistant />} />
         <Route
           path="/regional-dashboard"
           element={<Screen page={<ScreenStub title="app.regional_dashboard" />} old={<RegionalDashboard />} />}
@@ -110,7 +103,7 @@ function SessionLayout() {
     return <Navigate to="/demo" replace />;
   }
 
-  if (isPreview()) {
+  if (area === "delegate" || isPreview()) {
     return (
       <RealWorkspace area={area}>
         <WorkspaceShell />

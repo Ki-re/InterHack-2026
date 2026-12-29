@@ -114,14 +114,14 @@ test("the landing and login pages are not inside the shell", async ({ page }) =>
   }
 });
 
-for (const preview of [false, true]) {
-  const name = preview ? "the new screens" : "the old pages";
-
-  test(`a signed-in session on ${name} never claims that nothing external is called`, async ({ page, baseURL }) => {
+for (const { label, role, path, bellKind } of [
+  { label: "the new delegate screens", role: "sales_delegate" as const, path: "/dashboard", bellKind: "new" },
+  { label: "the old regional pages", role: "regional_manager" as const, path: "/regional-dashboard", bellKind: "none" },
+]) {
+  test(`a signed-in session on ${label} never claims that nothing external is called`, async ({ page, baseURL }) => {
     const api = await mockApi(page, baseURL!);
-    await seedSession(page, "sales_delegate");
-    if (preview) await page.addInitScript(() => sessionStorage.setItem("keepinibsa.preview", "1"));
-    await page.goto("/dashboard");
+    await seedSession(page, role);
+    await page.goto(path);
 
     for (const language of ["es", "en", "ca"] as const) {
       const text = TEXTS[language];
@@ -130,11 +130,13 @@ for (const preview of [false, true]) {
       await expect(bar(page).getByRole("button")).toHaveText(text.exit);
       expect(await bar(page).textContent()).not.toMatch(NO_EXTERNAL);
     }
-    if (preview) await expect(bell(page).locator(".dot")).toHaveText("3");
-    else await expect(page.getByRole("button", { name: "Notificacions" })).toBeVisible();
-    // one poll, not one for the bell and one for the shell
-    await page.waitForLoadState("networkidle");
-    expect(api.requests.filter((r) => r.path.startsWith("/notifications"))).toHaveLength(1);
+    if (bellKind === "new") {
+      await expect(bell(page).locator(".dot")).toHaveText("3");
+      await page.waitForLoadState("networkidle");
+      expect(api.requests.filter((r) => r.path.startsWith("/notifications"))).toHaveLength(1);
+    } else {
+      await expect(bell(page)).toHaveCount(0);
+    }
 
     await bar(page).getByRole("button").click();
     await expect(page).toHaveURL(/\/$/);
@@ -142,15 +144,23 @@ for (const preview of [false, true]) {
   });
 }
 
-test("a signed-in regional manager has no bell, and the old pages have no notices page", async ({ page, baseURL }) => {
+test("a signed-in regional manager has no bell on regional pages, and sees delegate screens on delegate paths", async ({
+  page,
+  baseURL,
+}) => {
   await mockApi(page, baseURL!);
   await seedSession(page, "regional_manager");
-  await page.goto("/assistant");
+  await page.goto("/regional-dashboard");
 
   await expect(page).toHaveURL(/\/regional-dashboard$/);
   await expect(page.locator(".hd .role")).toHaveText("Direcció regional");
   await expect(bell(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Notificacions" })).toHaveCount(0);
+
+  await page.goto("/assistant");
+  await expect(page).toHaveURL(/\/assistant$/);
+  await expect(page.locator(".asl h1")).toHaveText("Notificacions");
+  await expect(bell(page).locator(".dot")).toHaveText("3");
 });
 
 test("the whole bottom bar is on a 360x740 screen, in three languages", async ({ page, baseURL }) => {

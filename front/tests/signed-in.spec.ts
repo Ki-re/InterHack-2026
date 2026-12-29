@@ -243,3 +243,128 @@ test("preview: signing out forgets the chosen delegate", async ({ page, baseURL 
   await expect(page).toHaveURL(/\/$/);
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem("keepinibsa.delegate"))).toBeNull();
 });
+
+const tabCounts = (page: Parameters<typeof mockApi>[0]) => page.locator(".tabs .n");
+
+test("signed-in delegate workflow with 82 rows and null dates: open, act, undo, dismiss, recover, notices, delegate switch, bar text, and GET only", async ({
+  page,
+  baseURL,
+}) => {
+  const api = await mockApi(page, baseURL!);
+  await seedSession(page, "sales_delegate");
+  await page.goto("/dashboard");
+
+  // Session bar in ca, es, en never claims no external service is called.
+  for (const [lang, expected] of [
+    ["es", "Sesión de prueba: las acciones cambian la pantalla, pero no se guardan"],
+    ["en", "Trial session: actions change the screen but are not saved"],
+    ["ca", "Sessió de prova: les accions canvien la pantalla, però no es desen"],
+  ] as const) {
+    await page.locator(`.lang button[lang="${lang}"]`).click();
+    await expect(page.locator(".demo")).toContainText(expected, { useInnerText: true });
+    expect(await page.locator(".demo").textContent()).not.toMatch(
+      /servei extern|servicios? externos?|external services/,
+    );
+  }
+
+  await expect(tabCounts(page)).toHaveText(["26", "54", "1", "1"]);
+
+  // Open alert 3 (all optional fields null), verify null-date text & data pane explanation, act, then undo.
+  await page.locator("#c3").click();
+  await expect(page).toHaveURL(/\/dashboard\/alerts\/3$/);
+  await expect(page.locator(".det")).toContainText("No hi ha dates de comanda per a aquesta alerta.");
+  await page.locator("#b-data").click();
+  await expect(page.locator(".dr .bd")).toContainText("Senyal inventat 003: el ritme de compra ha baixat.");
+  await page.locator("#px").click();
+
+  await page.locator("#b-act").click();
+  await page.locator('.dr .form button[type="submit"]').click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(tabCounts(page)).toHaveText(["25", "54", "2", "1"]);
+  await page.locator("#toast button").click();
+  await expect(tabCounts(page)).toHaveText(["26", "54", "1", "1"]);
+
+  // Open first alert on rest tab, act, undo.
+  await page.locator("#t-rest").click();
+  await page.locator("#c1").click();
+  await page.locator("#b-act").click();
+  await page.locator('.dr .form button[type="submit"]').click();
+  await expect(tabCounts(page)).toHaveText(["26", "53", "2", "1"]);
+  await page.locator("#toast button").click();
+  await expect(tabCounts(page)).toHaveText(["26", "54", "1", "1"]);
+
+  // Dismiss alert 3 and recover it from the dismissed tab.
+  await page.locator("#t-now").click();
+  await page.locator("#c3").click();
+  await page.locator("#b-act").click();
+  await page.locator("#disopen").click();
+  await page.locator("#reason").fill("Motiu de prova");
+  await page.locator(".dr .form button.dan").click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(tabCounts(page)).toHaveText(["25", "54", "1", "2"]);
+
+  await page.locator("#t-dismissed").click();
+  await page.locator('.row[data-row="3"] .btn').click();
+  await expect(tabCounts(page)).toHaveText(["26", "54", "1", "1"]);
+
+  // Notices: read one, then read all.
+  await expect(unreadCount(page)).toHaveText("3");
+  await page.locator("#bell").click();
+  await expect(page).toHaveURL(/\/assistant$/);
+  await page.locator("#n1").click();
+  await expect(page).toHaveURL(/\/assistant\/1$/);
+  await expect(unreadCount(page)).toHaveText("2");
+  await page.locator(".asc .back").click();
+  await page.locator(".asl .dh button").click();
+  await expect(unreadCount(page)).toHaveCount(0);
+
+  // Change of delegate on /dashboard -> delegate 2 (2 rows, 1 unread), then delegate 3 (empty).
+  await page.locator(".asl .back").click();
+  await page.locator("#flt").click();
+  await page.locator("#del").selectOption("2");
+  await page.keyboard.press("Escape");
+  await expect(tabCounts(page)).toHaveText(["1", "0", "1", "0"]);
+  await expect(unreadCount(page)).toHaveText("1");
+
+  await page.locator("#flt").click();
+  await page.locator("#del").selectOption("3");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".state h2")).toHaveText("Aquest delegat encara no té alertes");
+
+  expect(api.requests.filter((r) => ["POST", "PUT", "PATCH", "DELETE"].includes(r.method))).toEqual([]);
+  expect(api.outside).toEqual([]);
+});
+
+test("signed-in regional manager stays on old regional page with old shell, preview switch still renders stub there, and delegate paths show delegate screens", async ({
+  page,
+  baseURL,
+}) => {
+  const api = await mockApi(page, baseURL!);
+  await seedSession(page, "regional_manager");
+
+  // Without preview switch: old regional screen and old shell (no bell).
+  await page.goto("/regional-dashboard");
+  await expect(page.locator(".hd .role")).toHaveText("Direcció regional");
+  await expect(await findDelegate(page, agentRows[0].name)).toBeVisible();
+  await expect(page.locator("#bell")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Notificacions" })).toHaveCount(0);
+
+  // With preview switch: regional path still serves the preview stub until T22b.
+  await page.evaluate(() => sessionStorage.setItem("keepinibsa.preview", "1"));
+  await page.reload();
+  await expect(page.locator("#state")).toHaveText("ready 11");
+  await page.evaluate(() => sessionStorage.removeItem("keepinibsa.preview"));
+
+  // Delegate paths show the delegate screens and delegate bell regardless of role.
+  await page.goto("/dashboard");
+  await expect(tabCounts(page)).toHaveText(["26", "54", "1", "1"]);
+  await expect(unreadCount(page)).toHaveText("3");
+  await page.goto("/dashboard/alerts/1");
+  await expect(page.locator(".det h1")).toHaveText("167 dies de retard");
+  await expect(page.locator(".det")).toContainText("Clínica de prova 001");
+  await page.goto("/assistant");
+  await expect(page.locator(".asl h1")).toHaveText("Notificacions");
+
+  expect(api.requests.filter((r) => ["POST", "PUT", "PATCH", "DELETE"].includes(r.method))).toEqual([]);
+  expect(api.outside).toEqual([]);
+});

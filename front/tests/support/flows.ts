@@ -47,10 +47,14 @@ export const loginError = (page: Page) => page.getByText(/correu i contrasenya/)
 
 /** The clinic's entry in the list on screen (pending alerts until another view is chosen). */
 export const alertEntry = (page: Page, clinic: string) =>
-  page.getByRole("row").filter({ has: page.getByText(clinic, { exact: true }) });
+  page.locator(".row").filter({ has: page.getByRole("link", { name: clinic, exact: true }) });
 
 /** Brings a clinic's entry on screen and returns it. */
 export async function findAlert(page: Page, clinic: string): Promise<Locator> {
+  await page.locator("#t-now").waitFor();
+  if ((await alertEntry(page, clinic).count()) === 0) {
+    await page.locator("#t-rest").click();
+  }
   return alertEntry(page, clinic);
 }
 
@@ -60,51 +64,76 @@ export async function findDelegate(page: Page, name: string): Promise<Locator> {
 }
 
 export async function openAlert(page: Page, clinic: string) {
-  await alertEntry(page, clinic).getByRole("button", { name: /Veure explicació/ }).click();
+  await (await findAlert(page, clinic)).getByRole("link", { name: clinic, exact: true }).click();
 }
 
 /** Returns where the opened alert shows its explanation. Call after `openAlert`. */
 export async function showExplanation(page: Page): Promise<Locator> {
-  return page.locator("td[colspan]");
+  await page.locator("#b-data").click();
+  await page.locator(".dr.open").waitFor();
+  return page.locator(".dr .bd");
+}
+
+async function closeDrawerIfOpen(page: Page) {
+  if (await page.locator(".dr.open").count()) {
+    await page.locator("#px").click();
+    await page.locator(".dr.open").waitFor({ state: "detached" }).catch(() => {});
+  }
+}
+
+async function ensureAlertOpen(page: Page, clinic: string) {
+  if (!page.url().includes("/dashboard/alerts/")) {
+    await openAlert(page, clinic);
+  }
+  await closeDrawerIfOpen(page);
 }
 
 export async function submitAction(page: Page, clinic: string) {
-  await alertEntry(page, clinic).getByRole("button", { name: /Marcar atesa/ }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: /Guardar gesti/ }).click();
-  await dialog.waitFor({ state: "hidden" });
+  await ensureAlertOpen(page, clinic);
+  await page.locator("#b-act").click();
+  await page.locator(".dr.open").waitFor();
+  await page.locator('.dr .form button[type="submit"]').click();
+  await page.waitForURL(/\/dashboard$/);
 }
 
 export async function dismiss(page: Page, clinic: string) {
-  await alertEntry(page, clinic).getByRole("button", { name: /Descartar/ }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: /Confirmar descart/ }).click();
-  await dialog.waitFor({ state: "hidden" });
+  await ensureAlertOpen(page, clinic);
+  await page.locator("#b-act").click();
+  await page.locator(".dr.open").waitFor();
+  await page.locator("#disopen").click();
+  await page.locator(".dr .form button.dan").click();
+  await page.waitForURL(/\/dashboard$/);
 }
 
 /** Asks the sample assistant about a clinic and returns its conversation. */
 export async function askAi(page: Page, clinic: string, question: string): Promise<Locator> {
-  await alertEntry(page, clinic).getByRole("button", { name: /Consultar IA/ }).click();
-  const panel = page.getByRole("complementary");
-  await panel.getByRole("textbox").fill(question);
-  await panel.getByRole("button", { name: /Enviar/ }).click();
-  return panel;
+  await ensureAlertOpen(page, clinic);
+  await page.locator("#b-ai").click();
+  await page.locator(".dr.open").waitFor();
+  await page.locator("#din").fill(question);
+  await page.locator('.dr .ask button[type="submit"]').click();
+  return page.locator(".dr .chat");
 }
 
-const bell = (page: Page) => page.getByRole("button", { name: /Notificacions/ });
+const bell = (page: Page) => page.locator("#bell");
 
-export const unreadCount = (page: Page) => bell(page).locator("span");
+export const unreadCount = (page: Page) => bell(page).locator(".dot");
 
 export async function openNotices(page: Page) {
   await bell(page).click();
 }
 
 export async function markNoticeRead(page: Page, title: string) {
-  await page.getByText(title).click();
+  await page.locator(".nl button", { hasText: title }).click();
+  await page.waitForURL(/\/assistant\/[^/]+$/);
 }
 
 export async function markAllNoticesRead(page: Page) {
-  await page.getByRole("button", { name: /Marcar totes/ }).click();
+  if (!/\/assistant$/.test(page.url())) {
+    await page.locator(".asc .back").click();
+    await page.waitForURL(/\/assistant$/);
+  }
+  await page.locator(".asl .dh button").click();
 }
 
 export async function chooseLanguage(page: Page, code: "CA" | "ES" | "EN") {

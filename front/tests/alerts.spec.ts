@@ -388,15 +388,10 @@ async function openPreview(page: Page) {
   await page.goto("/dashboard");
 }
 
-test("the preview switch decides between the new list and the old table", async ({ page, baseURL }) => {
+test("signed-in delegate sees the new list without the preview switch", async ({ page, baseURL }) => {
   await mockApi(page, baseURL!);
   await seedSession(page, "sales_delegate");
   await page.goto("/dashboard");
-  await expect(page.locator("table")).toBeVisible();
-  await expect(rows(page)).toHaveCount(0);
-
-  await page.evaluate(() => sessionStorage.setItem("keepinibsa.preview", "1"));
-  await page.reload();
   await expect(rows(page).first()).toBeVisible();
 });
 
