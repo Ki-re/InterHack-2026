@@ -314,6 +314,27 @@ test("saving keeps submitted form rendered while closing, and next open of same 
   await expect(page.locator("#ok-yes")).toBeChecked();
   await expect(page.locator("#res-positive")).toBeChecked();
   await expect(page.locator("#note")).toHaveValue("");
+
+  // Unsent reason survives closing without submitting, and submitted reason stays rendered while sliding out.
+  await page.locator("#disopen").click();
+  await page.locator("#reason").fill("Esborrany de motiu");
+  await page.keyboard.press("Escape");
+  await page.locator("#b-act").click();
+  await page.locator("#disopen").click();
+  await expect(page.locator("#reason")).toHaveValue("Esborrany de motiu");
+
+  await page.locator("#reason").fill("Tancada per obres");
+  await page.locator('.dr .form button[type="submit"]').click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.locator("#dr")).not.toHaveClass(/\bopen\b/);
+  await expect(page.locator("#dr #reason")).toHaveValue("Tancada per obres");
+
+  // Undo and reopen the same alert: the dismiss reason must start empty.
+  await page.locator("#undo").click();
+  await page.locator("#c1").click();
+  await page.locator("#b-act").click();
+  await page.locator("#disopen").click();
+  await expect(page.locator("#reason")).toHaveValue("");
 });
 
 test("dismiss confirmation focuses Cancel first, keeps action form values on cancel, and restores focus to #disopen", async ({

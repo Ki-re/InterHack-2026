@@ -24,18 +24,17 @@ import { DismissForm } from "./DismissForm";
 export type DrawerPane = "act" | "data";
 
 type DrawerTarget = { alertId: string; pane: DrawerPane };
-type DraftState = { alertId: string; input: ActionInput; stale?: boolean };
+type DraftState = { alertId: string; input: ActionInput; reason: string; stale?: boolean };
 
 type DrawerContextValue = {
   open: boolean;
   target: DrawerTarget | null;
   draft: DraftState | null;
   dismissing: boolean;
-  reason: string;
   setDraft: (alertId: string, input: ActionInput) => void;
-  markDraftSaved: (alertId: string, input: ActionInput) => void;
+  setReason: (alertId: string, reason: string) => void;
+  markDraftSaved: (alertId: string, input: ActionInput, reason: string) => void;
   setDismissing: (dismissing: boolean) => void;
-  setReason: (reason: string) => void;
   openPane: (alertId: string, pane: DrawerPane, opener?: HTMLElement | null) => void;
   close: (options?: { returnFocus?: boolean }) => void;
   openerRef: { current: HTMLElement | null };
@@ -62,24 +61,21 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
   const [target, setTarget] = useState<DrawerTarget | null>(null);
   const [draft, setDraftState] = useState<DraftState | null>(null);
   const [dismissing, setDismissing] = useState(false);
-  const [reason, setReason] = useState("");
   const openerRef = useRef<HTMLElement | null>(null);
   const restoreFocusRef = useRef(false);
 
-  const openPane = useCallback(
-    (alertId: string, pane: DrawerPane, opener?: HTMLElement | null) => {
-      openerRef.current = opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-      restoreFocusRef.current = false;
-      setDismissing(false);
-      setReason((prev) => (target?.alertId === alertId ? prev : ""));
-      setDraftState((current) =>
-        current && current.alertId === alertId && !current.stale ? current : { alertId, input: createActionDraft() },
-      );
-      setTarget({ alertId, pane });
-      setOpen(true);
-    },
-    [target?.alertId],
-  );
+  const openPane = useCallback((alertId: string, pane: DrawerPane, opener?: HTMLElement | null) => {
+    openerRef.current = opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    restoreFocusRef.current = false;
+    setDismissing(false);
+    setDraftState((current) =>
+      current && current.alertId === alertId && !current.stale
+        ? current
+        : { alertId, input: createActionDraft(), reason: "" },
+    );
+    setTarget({ alertId, pane });
+    setOpen(true);
+  }, []);
 
   const close = useCallback((options?: { returnFocus?: boolean }) => {
     restoreFocusRef.current = options?.returnFocus ?? true;
@@ -87,11 +83,23 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setDraft = useCallback((alertId: string, input: ActionInput) => {
-    setDraftState({ alertId, input });
+    setDraftState((current) => ({
+      alertId,
+      input,
+      reason: current?.alertId === alertId ? current.reason : "",
+    }));
   }, []);
 
-  const markDraftSaved = useCallback((alertId: string, input: ActionInput) => {
-    setDraftState({ alertId, input, stale: true });
+  const setReason = useCallback((alertId: string, reason: string) => {
+    setDraftState((current) => ({
+      alertId,
+      input: current?.alertId === alertId ? current.input : createActionDraft(),
+      reason,
+    }));
+  }, []);
+
+  const markDraftSaved = useCallback((alertId: string, input: ActionInput, reason: string) => {
+    setDraftState({ alertId, input, reason, stale: true });
   }, []);
 
   // Close without focus return when navigating away, and drop drafts/reasons from a different alert.
@@ -99,7 +107,6 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
     const routeAlertId = alertIdFromPath(pathname);
     if (routeAlertId && draft && draft.alertId !== routeAlertId) {
       setDraftState(null);
-      setReason("");
       setDismissing(false);
     }
     if (open && (!routeAlertId || target?.alertId !== routeAlertId)) {
@@ -127,11 +134,10 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
         target,
         draft,
         dismissing,
-        reason,
         setDraft,
+        setReason,
         markDraftSaved,
         setDismissing,
-        setReason,
         openPane,
         close,
         openerRef,
@@ -154,11 +160,10 @@ export function Drawer() {
     target,
     draft,
     dismissing,
-    reason,
     setDraft,
+    setReason,
     markDraftSaved,
     setDismissing,
-    setReason,
     close,
     openerRef,
     restoreFocusRef,
@@ -171,6 +176,7 @@ export function Drawer() {
   const alert = target && workspace ? workspace.alerts.find((a) => a.id === target.alertId) : undefined;
   const activeDraft =
     target && draft && draft.alertId === target.alertId ? draft.input : createActionDraft();
+  const activeReason = target && draft && draft.alertId === target.alertId ? draft.reason : "";
 
   useLayoutEffect(() => {
     const root = drawerRef.current;
@@ -189,12 +195,11 @@ export function Drawer() {
     wasDismissing.current = dismissing;
   }, [open, dismissing, target, activeDraft.channel, openerRef, restoreFocusRef]);
 
-  function finishToList(alertId: string, input: ActionInput, message: string, undo: Undo) {
+  function finishToList(alertId: string, input: ActionInput, reason: string, message: string, undo: Undo) {
     if (document.activeElement instanceof HTMLElement && drawerRef.current?.contains(document.activeElement)) {
       document.activeElement.blur();
     }
-    setReason("");
-    markDraftSaved(alertId, input);
+    markDraftSaved(alertId, input, reason);
     close({ returnFocus: false });
     go("/dashboard");
     toast(message, () => {
@@ -207,16 +212,16 @@ export function Drawer() {
     if (!workspace || !alert) return;
     const statusKey = activeDraft.keepOpen ? "kept_open" : "closed";
     const message = `${t("ui.action.saved")}. ${alert.clinicName}: ${t(`changelog.${statusKey}`).toLowerCase()}.`;
-    finishToList(alert.id, activeDraft, message, workspace.record(alert.id, activeDraft));
+    finishToList(alert.id, activeDraft, activeReason, message, workspace.record(alert.id, activeDraft));
   }
 
   function handleDismiss() {
     if (!workspace || !alert) return;
-    const undo = workspace.dismiss(alert.id, reason);
-    setReason("");
+    const undo = workspace.dismiss(alert.id, activeReason);
     finishToList(
       alert.id,
       activeDraft,
+      activeReason,
       `${alert.clinicName}: ${t("changelog.event_dismissed").toLowerCase()}.`,
       undo,
     );
@@ -262,8 +267,8 @@ export function Drawer() {
             alert &&
             (dismissing ? (
               <DismissForm
-                reason={reason}
-                onReasonChange={setReason}
+                reason={activeReason}
+                onReasonChange={(next) => setReason(alert.id, next)}
                 onCancel={() => setDismissing(false)}
                 onDismiss={handleDismiss}
               />
