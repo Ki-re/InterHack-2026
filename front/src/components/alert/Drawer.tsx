@@ -29,6 +29,7 @@ type DrawerTarget = {
 type DraftState = {
   alertId: string;
   input: ActionInput;
+  stale?: boolean;
 };
 
 type DrawerContextValue = {
@@ -36,7 +37,7 @@ type DrawerContextValue = {
   target: DrawerTarget | null;
   draft: DraftState | null;
   setDraft: (alertId: string, input: ActionInput) => void;
-  clearDraft: () => void;
+  markDraftSaved: (alertId: string, input: ActionInput) => void;
   openPane: (alertId: string, pane: DrawerPane, opener?: HTMLElement | null) => void;
   close: (options?: { returnFocus?: boolean }) => void;
   openerRef: { current: HTMLElement | null };
@@ -70,7 +71,7 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
       openerRef.current = opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
       restoreFocusRef.current = false;
       setDraftState((current) =>
-        current && current.alertId === alertId ? current : { alertId, input: createActionDraft() },
+        current && current.alertId === alertId && !current.stale ? current : { alertId, input: createActionDraft() },
       );
       setTarget({ alertId, pane });
       setOpen(true);
@@ -87,8 +88,8 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
     setDraftState({ alertId, input });
   }, []);
 
-  const clearDraft = useCallback(() => {
-    setDraftState(null);
+  const markDraftSaved = useCallback((alertId: string, input: ActionInput) => {
+    setDraftState({ alertId, input, stale: true });
   }, []);
 
   // Close without focus return when navigating away, and drop any draft from a different alert.
@@ -122,7 +123,7 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
         target,
         draft,
         setDraft,
-        clearDraft,
+        markDraftSaved,
         openPane,
         close,
         openerRef,
@@ -140,7 +141,7 @@ export function Drawer() {
   const toast = useToast();
   const go = useGo();
   const workspace = useContext(WorkspaceContext);
-  const { open, target, draft, setDraft, clearDraft, close, openerRef, restoreFocusRef } = useDrawer();
+  const { open, target, draft, setDraft, markDraftSaved, close, openerRef, restoreFocusRef } = useDrawer();
   const drawerRef = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
 
@@ -173,7 +174,7 @@ export function Drawer() {
     const undo = workspace.record(alert.id, input);
     const statusKey = input.keepOpen ? "kept_open" : "closed";
     const message = `${t("ui.action.saved")}. ${alert.clinicName}: ${t(`changelog.${statusKey}`).toLowerCase()}.`;
-    clearDraft();
+    markDraftSaved(alert.id, input);
     close({ returnFocus: false });
     go("/dashboard");
     toast(message, () => {

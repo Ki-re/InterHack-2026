@@ -283,3 +283,34 @@ test("motion enabled: drawer and scrim run transitions on open, close, and save"
   expect(await hasRunningTransition(page, "#dr")).toBe(true);
   expect(await hasRunningTransition(page, "#scrim")).toBe(true);
 });
+
+test("saving keeps submitted form rendered while closing, and next open of same alert starts fresh", async ({
+  page,
+}) => {
+  await enterDemo(page, "delegate");
+  await page.locator("#c1").click();
+  await page.locator("#b-act").click();
+
+  await expect(page.locator("#ch-phone")).toBeChecked();
+  await page.locator("label:has(#ok-no)").click();
+  await expect(page.locator('input[name="res"]')).toHaveCount(0);
+  await expect(page.locator("#note")).toHaveCount(0);
+
+  await page.locator('.dr .form button[type="submit"]').click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.locator("#dr")).not.toHaveClass(/\bopen\b/);
+
+  // During and right after slide-out, the last pane keeps its submitted state instead of jumping back.
+  await expect(page.locator("#dr #ok-no")).toBeChecked();
+  await expect(page.locator('#dr input[name="res"]')).toHaveCount(0);
+  await expect(page.locator("#dr #note")).toHaveCount(0);
+
+  // Undo and reopen the same alert: the form must start with a fresh draft.
+  await page.locator("#undo").click();
+  await page.locator("#c1").click();
+  await page.locator("#b-act").click();
+  await expect(page.locator("#ch-phone")).toBeChecked();
+  await expect(page.locator("#ok-yes")).toBeChecked();
+  await expect(page.locator("#res-positive")).toBeChecked();
+  await expect(page.locator("#note")).toHaveValue("");
+});
