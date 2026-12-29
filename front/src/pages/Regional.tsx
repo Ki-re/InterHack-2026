@@ -13,6 +13,7 @@ import { useWorkspace } from "@/workspace/WorkspaceContext";
 
 export type MetricKey = "score" | "pend" | "over" | "churn";
 export type SortKey = "name" | MetricKey;
+export type CompareBy = "reg" | "man" | "cc" | "ag";
 
 export type RegionalContext = {
   level: Level;
@@ -21,8 +22,10 @@ export type RegionalContext = {
   sortRev: boolean;
   focus: boolean;
   byCommunity: boolean;
+  by: CompareBy;
   allClients: boolean;
   moreOpen: boolean;
+  openClient: string | null;
   hovered: readonly string[] | null;
   listRef: React.RefObject<HTMLDivElement | null>;
   selectLevel: (next: Level) => void;
@@ -30,8 +33,10 @@ export type RegionalContext = {
   sortBy: (key: SortKey) => void;
   setFocus: (focus: boolean) => void;
   setByCommunity: (byCommunity: boolean) => void;
+  setBy: (by: CompareBy) => void;
   setAllClients: (allClients: boolean) => void;
   setMoreOpen: (open: boolean) => void;
+  setOpenClient: (id: string | null) => void;
   setHovered: (communities: readonly string[] | null) => void;
 };
 
@@ -64,8 +69,10 @@ export function Regional() {
   const [sortRev, setSortRev] = useState(false);
   const [focus, setFocus] = useState(false);
   const [byCommunity, setByCommunity] = useState(false);
+  const [by, setBy] = useState<CompareBy>("reg");
   const [allClients, setAllClients] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [openClient, setOpenClient] = useState<string | null>(null);
   const [hovered, setHovered] = useState<readonly string[] | null>(null);
 
   const listRef = useRef<HTMLDivElement>(null);
@@ -98,6 +105,7 @@ export function Regional() {
       }
       if (next.delegate !== level.delegate) {
         setAllClients(false);
+        setOpenClient(null);
       }
       pendingFocus.current = true;
       go(`${pathname}${nextKey ? `?${nextKey}` : ""}`, { replace: true });
@@ -171,8 +179,10 @@ export function Regional() {
     sortRev,
     focus,
     byCommunity,
+    by,
     allClients,
     moreOpen,
+    openClient,
     hovered,
     listRef,
     selectLevel,
@@ -180,8 +190,10 @@ export function Regional() {
     sortBy,
     setFocus,
     setByCommunity,
+    setBy,
     setAllClients,
     setMoreOpen,
+    setOpenClient,
     setHovered,
   };
 

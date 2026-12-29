@@ -11,8 +11,16 @@ const STATUS_ICON: Record<Kpis["status"], IconName> = {
   critical: "crit",
 };
 
-/** Breadcrumb navigation, level heading, and status indicator for the regional panel (D599-601, D648). */
-export function LevelHead({ kpis }: { kpis: Kpis }) {
+/** Breadcrumb navigation, level heading, and status indicator for the regional views (D599-601, D648). */
+export function LevelHead({
+  kpis,
+  headingClass,
+  extra,
+}: {
+  kpis: Kpis;
+  headingClass?: string;
+  extra?: React.ReactNode;
+}) {
   const { t } = useTranslation();
   const { org } = useWorkspace();
   const { level, selectLevel } = useRegional();
@@ -74,13 +82,14 @@ export function LevelHead({ kpis }: { kpis: Kpis }) {
         </nav>
       )}
       <div className="hh">
-        <h1 id="ph" tabIndex={-1}>
+        <h1 id="ph" className={headingClass} tabIndex={-1}>
           {heading}
         </h1>
         <p className={cn("stt", kpis.status)}>
           <Icon name={STATUS_ICON[kpis.status]} />
           {t(`regional_dashboard.status.${kpis.status}`)}
         </p>
+        {extra}
       </div>
     </>
   );

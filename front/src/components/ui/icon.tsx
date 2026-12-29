@@ -44,9 +44,9 @@ const paths = {
 
 export type IconName = keyof typeof paths;
 
-export function Icon({ name }: { name: IconName }) {
+export function Icon({ name, className }: { name: IconName; className?: string }) {
   return (
-    <svg className="i" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={className ? `i ${className}` : "i"} viewBox="0 0 24 24" aria-hidden="true">
       {paths[name]}
     </svg>
   );

@@ -31,6 +31,7 @@ import { DemoStub } from "@/pages/DemoStub";
 import { Landing } from "@/pages/Landing";
 import { Login } from "@/pages/Login";
 import { Regional, RegionalMapView, RegionalPlaceholder } from "@/pages/Regional";
+import { RegionalTable } from "@/components/regional/Table";
 import { RegionalDashboard } from "@/pages/RegionalDashboard";
 import { RealWorkspace } from "@/workspace/RealWorkspace";
 import { useWorkspace } from "@/workspace/WorkspaceContext";
@@ -66,7 +67,7 @@ const router = createBrowserRouter(
           element={<Screen page={<Regional />} old={<RegionalDashboard />} />}
         >
           <Route index element={<RegionalMapView />} />
-          <Route path="table" element={<RegionalPlaceholder titleKey="ui.reg.table" />} />
+          <Route path="table" element={<RegionalTable />} />
           <Route path="clinics" element={<RegionalPlaceholder titleKey="ui.reg.clinics" />} />
         </Route>
       </Route>

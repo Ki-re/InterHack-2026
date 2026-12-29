@@ -13,7 +13,7 @@ import type { Alert, Kpis } from "@/domain/types";
 import { type MetricKey, useRegional } from "@/pages/Regional";
 import { useWorkspace } from "@/workspace/WorkspaceContext";
 
-import { formatMetric, metricValue } from "./metrics";
+import { compareMetricValues, formatMetric, metricValue } from "./metrics";
 
 function metricLabel(metric: MetricKey, t: (key: string) => string): string {
   if (metric === "score") return t("ui.reg.index100");
@@ -25,14 +25,13 @@ function metricLabel(metric: MetricKey, t: (key: string) => string): string {
 function sortByMetric<T>(items: readonly T[], kpisOfItem: (item: T) => Kpis, metric: MetricKey) {
   return items
     .map((item) => ({ item, kpis: kpisOfItem(item) }))
-    .sort((a, b) => {
-      const av = metricValue(a.kpis, metric);
-      const bv = metricValue(b.kpis, metric);
-      if (av === null && bv === null) return 0;
-      if (av === null) return 1;
-      if (bv === null) return -1;
-      return metric === "score" ? av - bv : bv - av;
-    });
+    .sort((a, b) =>
+      compareMetricValues(
+        metricValue(a.kpis, metric),
+        metricValue(b.kpis, metric),
+        metric === "score",
+      ),
+    );
 }
 
 type ListRowProps = {

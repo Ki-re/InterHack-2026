@@ -1,5 +1,5 @@
 import type { Kpis } from "@/domain/types";
-import type { MetricKey } from "@/pages/Regional";
+import type { MetricKey, SortKey } from "@/pages/Regional";
 
 const METRIC_FIELD: Record<MetricKey, "score" | "pending" | "overdue" | "churn"> = {
   score: "score",
@@ -13,9 +13,32 @@ export function metricValue(kpis: Kpis, metric: MetricKey): number | null {
   return kpis[METRIC_FIELD[metric]];
 }
 
-/** Shared metric display for panel, list, and map so unknown figures never turn into 0. */
+/** Shared metric display for panel, list, map, and table so unknown figures never turn into 0. */
 export function formatMetric(kpis: Kpis, metric: MetricKey): string {
   const value = metricValue(kpis, metric);
   if (value === null) return "—";
   return metric === "churn" ? `${value}%` : String(value);
+}
+
+/** Compare two possibly unknown metric numbers: unknown (`null`) rows always go last. */
+export function compareMetricValues(a: number | null, b: number | null, asc: boolean): number {
+  if (a === null && b === null) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return asc ? a - b : b - a;
+}
+
+/** Shared sorter for panel lists and regional tables (`name` or any metric column). */
+export function sortRegionalRows<T extends { name: string; kpis: Kpis }>(
+  rows: readonly T[],
+  key: SortKey,
+  asc: boolean,
+  locale: string,
+): T[] {
+  return [...rows].sort((a, b) => {
+    if (key === "name") {
+      return (asc ? 1 : -1) * a.name.localeCompare(b.name, locale);
+    }
+    return compareMetricValues(metricValue(a.kpis, key), metricValue(b.kpis, key), asc);
+  });
 }
