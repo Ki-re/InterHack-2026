@@ -3,13 +3,14 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { blockOutside, mockApi } from "./support/api";
+import { alertRows, blockOutside, mockApi } from "./support/api";
 import { seedSession } from "./support/flows";
 import { enterDemo } from "./support/session";
 
 async function openPreviewAlert(page: Page, id = "1") {
   await seedSession(page, "sales_delegate");
   await page.addInitScript(() => {
+    sessionStorage.removeItem("keepinibsa.demo");
     localStorage.setItem("app_lang", "ca");
     sessionStorage.setItem("keepinibsa.preview", "1");
   });
@@ -313,4 +314,206 @@ test("saving keeps submitted form rendered while closing, and next open of same 
   await expect(page.locator("#ok-yes")).toBeChecked();
   await expect(page.locator("#res-positive")).toBeChecked();
   await expect(page.locator("#note")).toHaveValue("");
+});
+
+test("dismiss confirmation focuses Cancel first, keeps action form values on cancel, and restores focus to #disopen", async ({
+  page,
+}) => {
+  await enterDemo(page, "delegate");
+  await page.locator("#c1").click();
+  await page.locator("#b-act").click();
+
+  await page.locator("label:has(#ch-visit)").click();
+  await page.locator("label:has(#res-neutral)").click();
+  await page.locator("#note").fill("Nota abans de descartar");
+
+  await page.locator("#disopen").click();
+  await expect(page.locator("#dt")).toHaveText("Descartar aquesta alerta?");
+  await expect(page.locator("#discancel")).toBeFocused();
+  await expect(page.locator("#dr .bd")).not.toHaveAttribute("tabindex", /.*/);
+
+  await page.locator("#discancel").click();
+  await expect(page.locator("#dt")).toHaveText("Registrar gestió");
+  await expect(page.locator("#disopen")).toBeFocused();
+  await expect(page.locator("#ch-visit")).toBeChecked();
+  await expect(page.locator("#res-neutral")).toBeChecked();
+  await expect(page.locator("#note")).toHaveValue("Nota abans de descartar");
+});
+
+test("dismiss with and without reason, recover from detail, and undo after each", async ({ page }) => {
+  await enterDemo(page, "delegate");
+  await page.locator("#c1").click();
+  await page.locator("#b-act").click();
+  await page.locator("#disopen").click();
+  await page.locator('.dr .form button[type="submit"]').click();
+
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.locator("#toast")).toHaveClass(/\bopen\b/);
+  await expect(page.locator("#toast span")).toHaveText("Clínica Demo 001 - Est: alerta descartada.");
+
+  // Undo dismiss from list restores #c1 back to pending.
+  await page.locator("#undo").click();
+  await expect(page.locator("#c1")).toBeVisible();
+
+  // Dismiss with literal reason containing HTML and markdown.
+  await page.locator("#c1").click();
+  await page.locator("#b-act").click();
+  await page.locator("#disopen").click();
+  await page.locator("#reason").fill("<b>tancada</b> *obres*");
+  await page.locator('.dr .form button[type="submit"]').click();
+
+  await page.locator("#t-dismissed").click();
+  await page.locator("#c1").click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(/^Descartada,/);
+  await expect(page.locator(".do p")).toContainText("Alerta descartada. Motiu: <b>tancada</b> *obres*");
+  await expect(page.locator(".do p b")).toHaveCount(0);
+
+  // Recover from detail restores pending state and shows toast with undo.
+  await page.getByRole("button", { name: "Recuperar alerta" }).click();
+  await expect(page.locator("#b-act")).toBeEnabled();
+  await expect(page.locator(".big.on b")).toHaveText("37");
+  await expect(page.locator("#toast")).toHaveClass(/\bopen\b/);
+  await expect(page.locator("#toast span")).toHaveText("Clínica Demo 001 - Est: alerta recuperada.");
+
+  // Undo recover restores dismissed state and closes toast.
+  await page.locator("#undo").click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(/^Descartada,/);
+  await expect(page.getByRole("button", { name: "Recuperar alerta" })).toBeEnabled();
+});
+
+test("dismiss and recover emit no server requests in demo or signed-in preview", async ({ page, baseURL }) => {
+  const writes: string[] = [];
+  page.on("request", (req) => {
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method())) {
+      writes.push(`${req.method()} ${req.url()}`);
+    }
+  });
+
+  await enterDemo(page, "delegate");
+  await page.locator("#c1").click();
+  await page.locator("#b-act").click();
+  await page.locator("#disopen").click();
+  await page.locator('.dr .form button[type="submit"]').click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  await page.locator("#t-dismissed").click();
+  await page.locator("#c1").click();
+  await page.getByRole("button", { name: "Recuperar alerta" }).click();
+  await expect(page.locator("#b-act")).toBeEnabled();
+  expect(writes).toEqual([]);
+
+  const api = await mockApi(page, baseURL!);
+  await openPreviewAlert(page, "1");
+  const before = api.requests.length;
+  await page.locator("#b-act").click();
+  await page.locator("#disopen").click();
+  await page.locator('.dr .form button[type="submit"]').click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+
+  await page.locator("#t-dismissed").click();
+  await page.locator("#c1").click();
+  await page.getByRole("button", { name: "Recuperar alerta" }).click();
+  await expect(page.locator("#b-act")).toBeEnabled();
+  expect(writes).toEqual([]);
+  expect(api.requests.slice(before).filter((r) => r.method !== "GET")).toEqual([]);
+  expect(api.outside).toEqual([]);
+});
+
+test("data pane differs between demo and signed-in, renders explanation as plain text without family orders", async ({
+  page,
+  baseURL,
+}) => {
+  // Direction 1: demo shows family and earlier orders, and omits model explanation.
+  await enterDemo(page, "delegate");
+  await page.locator("#c1").click();
+  await page.locator("#b-data").click();
+
+  await expect(page.locator("#dt")).toHaveText("Dades i historial");
+  await expect(page.locator(".dr .mets")).toContainText("Família");
+  await expect(page.locator(".dr .mets")).toContainText("Anestèsia");
+  await expect(page.locator(".dr h3", { hasText: "Últimes comandes" })).toBeVisible();
+  await expect(page.locator(".dr .hist.od li")).toHaveCount(6);
+  await expect(page.locator(".dr h3", { hasText: "Explicació" })).toHaveCount(0);
+
+  // Direction 2: signed-in shows last order date and plain-text explanation, never family or earlier orders.
+  await mockApi(page, baseURL!);
+  await page.route(
+    (url) => url.pathname === "/api/alerts",
+    async (route) => {
+      const edited = alertRows[1].map((row) =>
+        row.id === "1" ? { ...row, explanation: "<b>Text</b> *pla* <script>alert(1)</script>" } : row,
+      );
+      await route.fulfill({ json: edited });
+    },
+  );
+  await openPreviewAlert(page, "1");
+  await page.locator("#b-data").click();
+
+  await expect(page.locator(".dr .mets")).not.toContainText("Família");
+  await expect(page.locator(".dr h3", { hasText: "Últimes comandes" })).toHaveCount(0);
+  await expect(page.locator(".dr")).not.toContainText("dies després de l’anterior");
+  await expect(page.locator(".dr h3", { hasText: "Última comanda" })).toBeVisible();
+  await expect(page.locator(".dr .bd")).toContainText("31 de maig del 2025");
+  await expect(page.locator(".dr h3", { hasText: "Explicació" })).toBeVisible();
+  await expect(page.locator(".dr .bd")).toContainText("<b>Text</b> *pla* <script>alert(1)</script>");
+  await expect(page.locator(".dr .bd b")).toHaveCount(0);
+  await expect(page.locator(".dr .bd script")).toHaveCount(0);
+});
+
+test("preview with clock at 25 December 2026 puts dismissed alert first and shows 25 de des. in list and history", async ({
+  page,
+  baseURL,
+}) => {
+  await page.clock.install({ time: new Date("2026-12-25T10:00:00Z") });
+  await mockApi(page, baseURL!);
+  await openPreviewAlert(page, "1");
+
+  await page.locator("#b-act").click();
+  await page.locator("#disopen").click();
+  await page.locator("#reason").fill("Reorganització");
+  await page.locator('.dr .form button[type="submit"]').click();
+
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.locator("#t-dismissed").click();
+  const firstRow = page.locator("ul .row").first();
+  await expect(firstRow).toHaveAttribute("data-row", "1");
+  await expect(firstRow.locator(".ld")).toContainText("25 de des.");
+
+  await page.locator("#c1").click();
+  await page.locator("#b-data").click();
+  await expect(page.locator(".dr .hist time").first()).toHaveText("25 de des.");
+});
+
+test("data pane at 390x844 passes axe and Tab then End scrolls to the bottom", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await enterDemo(page, "delegate");
+  await page.locator("#c1").click();
+  await page.locator("#b-data").click();
+
+  const body = page.locator("#dr .bd");
+  await expect(page.locator("#px")).toBeFocused();
+  await expect(body).toHaveAttribute("tabindex", "0");
+  await expect(body).toHaveAttribute("role", "region");
+  await expect(body).toHaveAttribute("aria-labelledby", "dt");
+
+  const axe = await new AxeBuilder({ page }).include("#dr").analyze();
+  expect(axe.violations).toEqual([]);
+
+  const initialTop = await body.evaluate((el) => el.scrollTop);
+  expect(initialTop).toBe(0);
+
+  await page.keyboard.press("Tab");
+  await expect(body).toBeFocused();
+  await page.keyboard.press("End");
+
+  await expect
+    .poll(async () => {
+      const m = await body.evaluate((el) => ({
+        scrollTop: el.scrollTop,
+        clientHeight: el.clientHeight,
+        scrollHeight: el.scrollHeight,
+      }));
+      return m.scrollTop > 0 && m.scrollTop + m.clientHeight >= m.scrollHeight - 2;
+    })
+    .toBe(true);
 });

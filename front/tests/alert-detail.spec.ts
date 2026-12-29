@@ -72,7 +72,7 @@ test("demo due, attended and dismissed alerts show their facts and last action",
   await expect(title(page)).toContainText(/^Atesa,/);
   await expect(page.locator(".do h2")).toHaveText("Última gestió");
   await expect(page.locator(".do p")).toContainText("Trucada.");
-  await expect(page.getByRole("button", { name: "Recuperar alerta" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Recuperar alerta" })).toBeEnabled();
 
   // alert 40: dismissed
   await page.locator(".det .back").click();

@@ -28,10 +28,11 @@ type ActionFormProps = {
   draft: ActionInput;
   onChange: (next: ActionInput) => void;
   onSave: () => void;
+  onOpenDismiss: () => void;
 };
 
 /** Record a commercial follow-up inside the detail drawer (D484-D489). */
-export function ActionForm({ draft, onChange, onSave }: ActionFormProps) {
+export function ActionForm({ draft, onChange, onSave, onOpenDismiss }: ActionFormProps) {
   const { t } = useTranslation();
   const okKey = OK_QUESTION[draft.channel];
   const reached = !okKey || draft.contacted;
@@ -125,7 +126,7 @@ export function ActionForm({ draft, onChange, onSave }: ActionFormProps) {
 
       <div className="acts">
         <Button type="submit">{t("form.submit")}</Button>
-        <Button type="button" variant="secondary" id="disopen" disabled>
+        <Button type="button" variant="secondary" id="disopen" onClick={onOpenDismiss}>
           {t("ui.action.dismiss")}
         </Button>
       </div>

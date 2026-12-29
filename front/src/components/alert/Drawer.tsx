@@ -15,29 +15,27 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { endEntrance, useGo } from "@/lib/navigate";
-import { WorkspaceContext, type ActionInput } from "@/workspace/WorkspaceContext";
+import { WorkspaceContext, type ActionInput, type Undo } from "@/workspace/WorkspaceContext";
 
 import { ActionForm, createActionDraft } from "./ActionForm";
+import { DataPane } from "./DataPane";
+import { DismissForm } from "./DismissForm";
 
 export type DrawerPane = "act" | "data";
 
-type DrawerTarget = {
-  alertId: string;
-  pane: DrawerPane;
-};
-
-type DraftState = {
-  alertId: string;
-  input: ActionInput;
-  stale?: boolean;
-};
+type DrawerTarget = { alertId: string; pane: DrawerPane };
+type DraftState = { alertId: string; input: ActionInput; stale?: boolean };
 
 type DrawerContextValue = {
   open: boolean;
   target: DrawerTarget | null;
   draft: DraftState | null;
+  dismissing: boolean;
+  reason: string;
   setDraft: (alertId: string, input: ActionInput) => void;
   markDraftSaved: (alertId: string, input: ActionInput) => void;
+  setDismissing: (dismissing: boolean) => void;
+  setReason: (reason: string) => void;
   openPane: (alertId: string, pane: DrawerPane, opener?: HTMLElement | null) => void;
   close: (options?: { returnFocus?: boolean }) => void;
   openerRef: { current: HTMLElement | null };
@@ -63,6 +61,8 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<DrawerTarget | null>(null);
   const [draft, setDraftState] = useState<DraftState | null>(null);
+  const [dismissing, setDismissing] = useState(false);
+  const [reason, setReason] = useState("");
   const openerRef = useRef<HTMLElement | null>(null);
   const restoreFocusRef = useRef(false);
 
@@ -70,13 +70,15 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
     (alertId: string, pane: DrawerPane, opener?: HTMLElement | null) => {
       openerRef.current = opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
       restoreFocusRef.current = false;
+      setDismissing(false);
+      setReason((prev) => (target?.alertId === alertId ? prev : ""));
       setDraftState((current) =>
         current && current.alertId === alertId && !current.stale ? current : { alertId, input: createActionDraft() },
       );
       setTarget({ alertId, pane });
       setOpen(true);
     },
-    [],
+    [target?.alertId],
   );
 
   const close = useCallback((options?: { returnFocus?: boolean }) => {
@@ -92,11 +94,13 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
     setDraftState({ alertId, input, stale: true });
   }, []);
 
-  // Close without focus return when navigating away, and drop any draft from a different alert.
+  // Close without focus return when navigating away, and drop drafts/reasons from a different alert.
   useLayoutEffect(() => {
     const routeAlertId = alertIdFromPath(pathname);
     if (routeAlertId && draft && draft.alertId !== routeAlertId) {
       setDraftState(null);
+      setReason("");
+      setDismissing(false);
     }
     if (open && (!routeAlertId || target?.alertId !== routeAlertId)) {
       restoreFocusRef.current = false;
@@ -122,8 +126,12 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
         open,
         target,
         draft,
+        dismissing,
+        reason,
         setDraft,
         markDraftSaved,
+        setDismissing,
+        setReason,
         openPane,
         close,
         openerRef,
@@ -141,40 +149,52 @@ export function Drawer() {
   const toast = useToast();
   const go = useGo();
   const workspace = useContext(WorkspaceContext);
-  const { open, target, draft, setDraft, markDraftSaved, close, openerRef, restoreFocusRef } = useDrawer();
+  const {
+    open,
+    target,
+    draft,
+    dismissing,
+    reason,
+    setDraft,
+    markDraftSaved,
+    setDismissing,
+    setReason,
+    close,
+    openerRef,
+    restoreFocusRef,
+  } = useDrawer();
   const drawerRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
+  const wasDismissing = useRef(false);
 
   const alert = target && workspace ? workspace.alerts.find((a) => a.id === target.alertId) : undefined;
   const activeDraft =
     target && draft && draft.alertId === target.alertId ? draft.input : createActionDraft();
 
-  // Focus the right control on open (D588), and restore focus to the opener on close after `inert` clears.
   useLayoutEffect(() => {
+    const root = drawerRef.current;
     if (open && !wasOpen.current) {
-      const root = drawerRef.current;
+      if (bodyRef.current) bodyRef.current.scrollTop = 0;
       const selector = target?.pane === "act" ? `#ch-${activeDraft.channel}` : "#px";
       const first = (root?.querySelector<HTMLElement>(selector) ?? root?.querySelector<HTMLElement>("#px")) || null;
       first?.focus({ preventScroll: true });
+    } else if (open && wasOpen.current && dismissing !== wasDismissing.current) {
+      root?.querySelector<HTMLElement>(dismissing ? "#discancel" : "#disopen")?.focus({ preventScroll: true });
     } else if (!open && wasOpen.current && restoreFocusRef.current) {
       restoreFocusRef.current = false;
-      if (openerRef.current?.isConnected) {
-        openerRef.current.focus({ preventScroll: true });
-      }
+      if (openerRef.current?.isConnected) openerRef.current.focus({ preventScroll: true });
     }
     wasOpen.current = open;
-  }, [open, target, activeDraft.channel, openerRef, restoreFocusRef]);
+    wasDismissing.current = dismissing;
+  }, [open, dismissing, target, activeDraft.channel, openerRef, restoreFocusRef]);
 
-  function handleSave() {
-    if (!workspace || !alert) return;
+  function finishToList(alertId: string, input: ActionInput, message: string, undo: Undo) {
     if (document.activeElement instanceof HTMLElement && drawerRef.current?.contains(document.activeElement)) {
       document.activeElement.blur();
     }
-    const input = activeDraft;
-    const undo = workspace.record(alert.id, input);
-    const statusKey = input.keepOpen ? "kept_open" : "closed";
-    const message = `${t("ui.action.saved")}. ${alert.clinicName}: ${t(`changelog.${statusKey}`).toLowerCase()}.`;
-    markDraftSaved(alert.id, input);
+    setReason("");
+    markDraftSaved(alertId, input);
     close({ returnFocus: false });
     go("/dashboard");
     toast(message, () => {
@@ -183,7 +203,27 @@ export function Drawer() {
     });
   }
 
-  const title = target?.pane === "data" ? t("ui.alert.data") : t("form.title");
+  function handleSave() {
+    if (!workspace || !alert) return;
+    const statusKey = activeDraft.keepOpen ? "kept_open" : "closed";
+    const message = `${t("ui.action.saved")}. ${alert.clinicName}: ${t(`changelog.${statusKey}`).toLowerCase()}.`;
+    finishToList(alert.id, activeDraft, message, workspace.record(alert.id, activeDraft));
+  }
+
+  function handleDismiss() {
+    if (!workspace || !alert) return;
+    const undo = workspace.dismiss(alert.id, reason);
+    setReason("");
+    finishToList(
+      alert.id,
+      activeDraft,
+      `${alert.clinicName}: ${t("changelog.event_dismissed").toLowerCase()}.`,
+      undo,
+    );
+  }
+
+  const isData = target?.pane === "data";
+  const title = isData ? t("ui.alert.data") : dismissing ? t("dismiss.title") : t("form.title");
 
   return (
     <>
@@ -211,14 +251,31 @@ export function Drawer() {
             </Button>
           </div>
         </header>
-        <div className="bd">
-          {target?.pane === "act" && alert && (
-            <ActionForm
-              draft={activeDraft}
-              onChange={(next) => setDraft(alert.id, next)}
-              onSave={handleSave}
-            />
-          )}
+        <div
+          ref={bodyRef}
+          className="bd"
+          tabIndex={isData ? 0 : undefined}
+          role={isData ? "region" : undefined}
+          aria-labelledby={isData ? "dt" : undefined}
+        >
+          {target?.pane === "act" &&
+            alert &&
+            (dismissing ? (
+              <DismissForm
+                reason={reason}
+                onReasonChange={setReason}
+                onCancel={() => setDismissing(false)}
+                onDismiss={handleDismiss}
+              />
+            ) : (
+              <ActionForm
+                draft={activeDraft}
+                onChange={(next) => setDraft(alert.id, next)}
+                onSave={handleSave}
+                onOpenDismiss={() => setDismissing(true)}
+              />
+            ))}
+          {isData && alert && workspace && <DataPane alert={alert} today={workspace.today} />}
         </div>
       </div>
     </>

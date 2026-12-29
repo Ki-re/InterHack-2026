@@ -1,15 +1,28 @@
 import { useDrawer } from "@/components/alert/Drawer";
+import { useToast } from "@/components/shell/Toast";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { formatDay } from "@/domain/dates";
 import { historyText, isLate, text } from "@/domain/sentences";
 import type { Alert } from "@/domain/types";
+import { endEntrance } from "@/lib/navigate";
+import { useWorkspace } from "@/workspace/WorkspaceContext";
 
 /** Guidance or last action plus the three detail action buttons (D578). */
 export function NextStep({ alert, today }: { alert: Alert; today: Date }) {
   const { t, language } = useTranslation();
   const { openPane } = useDrawer();
+  const { recover } = useWorkspace();
+  const toast = useToast();
   const speaker = { t, today, language };
+
+  function handleRecover() {
+    const undo = recover(alert.id);
+    toast(`${alert.clinicName}: ${t("changelog.event_reopened").toLowerCase()}.`, () => {
+      endEntrance();
+      undo();
+    });
+  }
   const pending = alert.status === "pending";
   const late = isLate(alert);
 
@@ -60,7 +73,7 @@ export function NextStep({ alert, today }: { alert: Alert; today: Date }) {
             {t("form.title")}
           </Button>
         ) : (
-          <Button type="button" size="lg" disabled>
+          <Button type="button" size="lg" onClick={handleRecover}>
             {t("ui.action.recover")}
           </Button>
         )}
