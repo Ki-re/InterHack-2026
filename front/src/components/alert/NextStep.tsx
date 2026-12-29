@@ -1,4 +1,5 @@
 import { useDrawer } from "@/components/alert/Drawer";
+import { Player } from "@/components/assistant/Player";
 import { useToast } from "@/components/shell/Toast";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/contexts/LanguageContext";
@@ -56,8 +57,10 @@ export function NextStep({ alert, today }: { alert: Alert; today: Date }) {
             <h2>{t(late ? "ui.alert.contact_today" : "ui.alert.what_to_do")}</h2>
             <p>{advice}</p>
             <p className="note">
-              {`${t("ai.mock_ai")}, ${t("ui.alert.sample_answer")}`}
-              <span id="lsn" />
+              {`${t("ai.mock_ai")}, ${t("ui.alert.sample_answer")} `}
+              <span id="lsn">
+                <Player labelKey="ui.voice.listen" resetKey={alert.id} />
+              </span>
             </p>
           </>
         ) : (
@@ -77,7 +80,13 @@ export function NextStep({ alert, today }: { alert: Alert; today: Date }) {
             {t("ui.action.recover")}
           </Button>
         )}
-        <Button type="button" variant="secondary" size="lg" id="b-ai" disabled>
+        <Button
+          type="button"
+          variant="secondary"
+          size="lg"
+          id="b-ai"
+          onClick={(e) => openPane(alert.id, "ai", e.currentTarget)}
+        >
           {t("ai.title")}
         </Button>
         <Button

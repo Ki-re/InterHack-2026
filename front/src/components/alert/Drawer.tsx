@@ -10,6 +10,8 @@ import {
 } from "react";
 import { useLocation } from "react-router-dom";
 
+import { Chat } from "@/components/assistant/Chat";
+import { MuteButton } from "@/components/assistant/Player";
 import { useToast } from "@/components/shell/Toast";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -21,7 +23,7 @@ import { ActionForm, createActionDraft } from "./ActionForm";
 import { DataPane } from "./DataPane";
 import { DismissForm } from "./DismissForm";
 
-export type DrawerPane = "act" | "data";
+export type DrawerPane = "act" | "data" | "ai";
 
 type DrawerTarget = { alertId: string; pane: DrawerPane };
 type DraftState = { alertId: string; input: ActionInput; reason: string; stale?: boolean };
@@ -31,6 +33,8 @@ type DrawerContextValue = {
   target: DrawerTarget | null;
   draft: DraftState | null;
   dismissing: boolean;
+  muted: boolean;
+  toggleMute: () => void;
   setDraft: (alertId: string, input: ActionInput) => void;
   setReason: (alertId: string, reason: string) => void;
   markDraftSaved: (alertId: string, input: ActionInput, reason: string) => void;
@@ -61,8 +65,11 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
   const [target, setTarget] = useState<DrawerTarget | null>(null);
   const [draft, setDraftState] = useState<DraftState | null>(null);
   const [dismissing, setDismissing] = useState(false);
+  const [muted, setMuted] = useState(false);
   const openerRef = useRef<HTMLElement | null>(null);
   const restoreFocusRef = useRef(false);
+
+  const toggleMute = useCallback(() => setMuted((current) => !current), []);
 
   const openPane = useCallback((alertId: string, pane: DrawerPane, opener?: HTMLElement | null) => {
     openerRef.current = opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -134,6 +141,8 @@ export function DrawerProvider({ children }: { children: ReactNode }) {
         target,
         draft,
         dismissing,
+        muted,
+        toggleMute,
         setDraft,
         setReason,
         markDraftSaved,
@@ -160,6 +169,7 @@ export function Drawer() {
     target,
     draft,
     dismissing,
+    muted,
     setDraft,
     setReason,
     markDraftSaved,
@@ -182,7 +192,8 @@ export function Drawer() {
     const root = drawerRef.current;
     if (open && !wasOpen.current) {
       if (bodyRef.current) bodyRef.current.scrollTop = 0;
-      const selector = target?.pane === "act" ? `#ch-${activeDraft.channel}` : "#px";
+      const selector =
+        target?.pane === "ai" ? "#din" : target?.pane === "act" ? `#ch-${activeDraft.channel}` : "#px";
       const first = (root?.querySelector<HTMLElement>(selector) ?? root?.querySelector<HTMLElement>("#px")) || null;
       first?.focus({ preventScroll: true });
     } else if (open && wasOpen.current && dismissing !== wasDismissing.current) {
@@ -228,7 +239,14 @@ export function Drawer() {
   }
 
   const isData = target?.pane === "data";
-  const title = isData ? t("ui.alert.data") : dismissing ? t("dismiss.title") : t("form.title");
+  const isAi = target?.pane === "ai";
+  const title = isData
+    ? t("ui.alert.data")
+    : isAi
+      ? t("ai.title")
+      : dismissing
+        ? t("dismiss.title")
+        : t("form.title");
 
   return (
     <>
@@ -244,6 +262,7 @@ export function Drawer() {
         <header>
           <h2 id="dt">{title}</h2>
           <div style={{ display: "flex" }}>
+            {isAi && <MuteButton id="dmute" />}
             <Button
               type="button"
               variant="ghost"
@@ -258,7 +277,7 @@ export function Drawer() {
         </header>
         <div
           ref={bodyRef}
-          className="bd"
+          className={isAi ? "bd ch" : "bd"}
           tabIndex={isData ? 0 : undefined}
           role={isData ? "region" : undefined}
           aria-labelledby={isData ? "dt" : undefined}
@@ -281,6 +300,7 @@ export function Drawer() {
               />
             ))}
           {isData && alert && workspace && <DataPane alert={alert} today={workspace.today} />}
+          {isAi && alert && <Chat alert={alert} prefix="d" active={open} />}
         </div>
       </div>
     </>
