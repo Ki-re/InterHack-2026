@@ -5,6 +5,7 @@ import { useWorkspace } from "@/workspace/WorkspaceContext";
 
 import { LevelHead } from "./LevelHead";
 import { PanelList } from "./PanelList";
+import { formatMetric } from "./metrics";
 
 /** Side panel with level heading, four metric radios, drill-down list, and summary metrics (D640-648). */
 export function Panel() {
@@ -15,11 +16,11 @@ export function Panel() {
   const levelAlerts = alertsOf(level, org, alerts);
   const k = computeKpis(levelAlerts);
 
-  const metrics: readonly [MetricKey, string, string | number][] = [
-    ["score", t("ui.reg.index100"), k.score],
-    ["pend", t("regional_dashboard.kpis.pending"), k.pending],
-    ["over", t("regional_dashboard.kpis.overdue"), k.overdue ?? "—"],
-    ["churn", t("ui.reg.avg_churn"), `${k.churn}%`],
+  const metrics: readonly [MetricKey, string][] = [
+    ["score", t("ui.reg.index100")],
+    ["pend", t("regional_dashboard.kpis.pending")],
+    ["over", t("regional_dashboard.kpis.overdue")],
+    ["churn", t("ui.reg.avg_churn")],
   ];
 
   return (
@@ -27,7 +28,7 @@ export function Panel() {
       <div>
         <LevelHead kpis={k} />
         <div className="mt" role="radiogroup" aria-label={t("ui.reg.metric")}>
-          {metrics.map(([id, label, value]) => (
+          {metrics.map(([id, label]) => (
             <label key={id}>
               <input
                 type="radio"
@@ -38,7 +39,7 @@ export function Panel() {
                 onChange={() => selectMetric(id)}
               />
               <span>
-                <b>{value}</b>
+                <b>{formatMetric(k, id)}</b>
                 {label}
               </span>
             </label>

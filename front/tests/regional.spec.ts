@@ -377,3 +377,32 @@ test("regional_manager: a first load that fails can be tried again", async ({ pa
   await expect(page.locator("#ph")).toHaveText("Totes les regions");
   await expect(METRIC_VALUES(page).first()).toHaveText("45");
 });
+
+test("signed-in pending alert without due date shows — in panel and list and sorts null overdue rows last", async ({
+  page,
+  baseURL,
+}) => {
+  await blockOutside(page, baseURL!);
+  await mockApi(page, baseURL!);
+  const missingDue = structuredClone(regionalResponse);
+  // Make agent 1's pending alert in client 102 (community 08) lack a due date so overdue becomes null.
+  missingDue.regions[0].managers[0].agents[0].clients[1].alerts[2].dueAt = null as unknown as string;
+  await page.route(
+    (url) => url.pathname === "/api/regional-dashboard",
+    async (route) => route.fulfill({ json: missingDue }),
+  );
+
+  await openPreviewRegional(page, "?region=south&manager=11&delegate=1");
+  await page.locator("#m-over").click({ force: true });
+  await expect(METRIC_VALUES(page).nth(2)).toHaveText("—");
+  await expect(page.locator(".rl summary.c", { hasText: "Clínica de prova 102" }).locator(".v")).toHaveText("—");
+
+  const values = await page.locator(".rl summary.c .v").allTextContents();
+  expect(values).toEqual(["1", "0", "—"]);
+
+  await page.goto("/regional-dashboard?region=south");
+  await page.locator("#f1").click();
+  await page.locator("#m-over").click({ force: true });
+  const communityValues = await page.locator(".rl button .v").allTextContents();
+  expect(communityValues).toEqual(["1", "0", "—"]);
+});

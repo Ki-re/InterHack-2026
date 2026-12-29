@@ -174,7 +174,7 @@ function regionalAlert(row: AlertExecution, owner: Owner, today: Date, now: Date
     status: row.status,
     lastOrder: offset(today, row.lastOrderDate),
     expected: offset(today, row.predictedNextPurchase),
-    overdue: row.status === "pending" && due !== null && due < now.getTime(),
+    overdue: row.status !== "pending" ? false : due === null ? null : due < now.getTime(),
     // the server's two divisions, in its order
     responseHours:
       attended === null || created === null ? null : (attended - created) / 1000 / 3600,

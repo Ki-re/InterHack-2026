@@ -13,16 +13,7 @@ import type { Alert, Kpis } from "@/domain/types";
 import { type MetricKey, useRegional } from "@/pages/Regional";
 import { useWorkspace } from "@/workspace/WorkspaceContext";
 
-const METRIC_FIELD: Record<MetricKey, "score" | "pending" | "overdue" | "churn"> = {
-  score: "score",
-  pend: "pending",
-  over: "overdue",
-  churn: "churn",
-};
-
-function metricValue(kpis: Kpis, metric: MetricKey): number {
-  return kpis[METRIC_FIELD[metric]] ?? 0;
-}
+import { formatMetric, metricValue } from "./metrics";
 
 function metricLabel(metric: MetricKey, t: (key: string) => string): string {
   if (metric === "score") return t("ui.reg.index100");
@@ -37,6 +28,9 @@ function sortByMetric<T>(items: readonly T[], kpisOfItem: (item: T) => Kpis, met
     .sort((a, b) => {
       const av = metricValue(a.kpis, metric);
       const bv = metricValue(b.kpis, metric);
+      if (av === null && bv === null) return 0;
+      if (av === null) return 1;
+      if (bv === null) return -1;
       return metric === "score" ? av - bv : bv - av;
     });
 }
@@ -97,8 +91,7 @@ export function PanelList({ kpis, levelAlerts }: { kpis: Kpis; levelAlerts: Aler
     setMoreOpen,
   } = useRegional();
 
-  const suffix = metric === "churn" ? "%" : "";
-  const formatVal = (k: Kpis) => `${metricValue(k, metric)}${suffix}`;
+  const formatVal = (k: Kpis) => formatMetric(k, metric);
   const summaryText = (k: Kpis) =>
     `${k.pending} ${k.pending === 1 ? t("ui.reg.pending_one") : t("regional_dashboard.kpis.pending").toLowerCase()}, ${k.high} ${t("ui.reg.high_risk")}`;
 
