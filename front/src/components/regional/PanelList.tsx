@@ -50,8 +50,12 @@ function ListRow({ title, subtitle, value, communities, onClick }: ListRowProps)
       <button
         type="button"
         onClick={onClick}
-        onMouseEnter={() => setHovered(communities)}
-        onMouseLeave={() => setHovered(null)}
+        onPointerEnter={(event) => {
+          if (event.pointerType === "mouse") setHovered(communities);
+        }}
+        onPointerLeave={(event) => {
+          if (event.pointerType === "mouse") setHovered(null);
+        }}
       >
         <span>
           <b>{title}</b>
@@ -162,7 +166,7 @@ export function PanelList({ kpis, levelAlerts }: { kpis: Kpis; levelAlerts: Aler
                   [t("regional_dashboard.kpis.high_risk"), ck.high],
                   [t("regional_dashboard.clients.alerts"), ck.total],
                   [t("ui.reg.avg_churn"), `${ck.churn}%`],
-                  [t("alerts.table.value"), t(`customer_value.${c.value}`)],
+                  [t("dashboard.table.cols.value"), t(`customer_value.${c.value}`)],
                 ].map(([dt, dd]) => (
                   <div key={String(dt)}>
                     <dt>{dt}</dt>

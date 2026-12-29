@@ -71,7 +71,7 @@ test("Appendix B region and manager figures, focus toggles, metrics, zero networ
   await expect(page.locator("#ph")).toHaveText("Totes les regions");
   await expect(page.locator(".stt")).toHaveText("Requereix seguiment");
   await expect(METRIC_VALUES(page)).toHaveText(["70", "122", "40", "49%"]);
-  await expect(page.locator(".mapw")).toBeEmpty();
+  await expect(page.locator(".mapw svg.mp")).toBeVisible();
 
   const axeCountry = await new AxeBuilder({ page }).include("#main").analyze();
   expect(axeCountry.violations).toEqual([]);
@@ -158,9 +158,10 @@ test("demo deep levels: breadcrumb, reload, invalid query fallback, 24 clients t
   await expect(page.locator("#ph")).toHaveText("Delegat Extremadura");
   await expect(page.locator(".cr button")).toHaveCount(3);
 
-  // Exclusive details: opening second closes first
+  // Exclusive details: opening second closes first, and client details translate labels cleanly
   await page.locator(".rl summary.c").nth(0).click();
   await expect(page.locator(".rl details[open]")).toHaveCount(1);
+  await expect(page.locator(".rl details[open] .mini")).toContainText("Valor del client");
   await page.locator(".rl summary.c").nth(1).click();
   await expect(page.locator(".rl details[open]")).toHaveCount(1);
 
@@ -405,4 +406,188 @@ test("signed-in pending alert without due date shows — in panel and list and s
   await page.locator("#m-over").click({ force: true });
   const communityValues = await page.locator(".rl button .v").allTextContents();
   expect(communityValues).toEqual(["1", "0", "—"]);
+});
+
+test("map renders 17 non-focusable community paths with titles, aria-label, legend, and metric labels", async ({
+  page,
+}) => {
+  await enterDemo(page, "regional");
+  const svg = page.locator(".mapw svg.mp");
+  await expect(svg).toHaveAttribute("role", "img");
+  await expect(svg).toHaveAttribute("aria-label", "Mapa interactiu d’Espanya per zones comercials");
+
+  const paths = svg.locator("g[data-c]");
+  await expect(paths).toHaveCount(17);
+  await expect(svg.locator('g[data-c="09"] title')).toHaveText("Catalunya");
+
+  // Paths are not keyboard targets
+  const focusables = await svg.evaluate((el) => el.querySelectorAll("[tabindex]").length);
+  expect(focusables).toBe(0);
+
+  await expect(page.locator("#leg")).toContainText("Menys de 55");
+  await page.locator("#m-pend").click({ force: true });
+  await expect(page.locator("#leg")).toContainText("Menys");
+  await expect(svg.locator('text[data-r="south"] .rv')).toHaveText("46");
+});
+
+test("no map label overlaps at the six sizes across all four metrics on country, Sud and Nord", async ({ page }) => {
+  const sizes = [
+    [1440, 900],
+    [1366, 650],
+    [768, 1024],
+    [390, 844],
+    [360, 740],
+    [844, 390],
+  ] as const;
+
+  await enterDemo(page, "regional");
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    for (const url of ["/regional-dashboard", "/regional-dashboard?region=south", "/regional-dashboard?region=north"]) {
+      await page.goto(url);
+      await page.locator("#cam").waitFor();
+      for (const radio of ["#m-score", "#m-pend", "#m-over", "#m-churn"] as const) {
+        await page.locator(radio).click({ force: true });
+        const overlap = await page.evaluate(() => {
+          const boxes = [...document.querySelectorAll("#cam text:not(.no)")].map((el) => {
+            const r = el.getBoundingClientRect();
+            return { id: el.getAttribute("data-t") || el.getAttribute("data-r") || "", r };
+          });
+          for (let i = 0; i < boxes.length; i++) {
+            for (let j = i + 1; j < boxes.length; j++) {
+              const a = boxes[i].r;
+              const b = boxes[j].r;
+              if (a.width <= 0 || b.width <= 0) continue;
+              const hit = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+              if (hit) return `${boxes[i].id} overlaps ${boxes[j].id}`;
+            }
+          }
+          return null;
+        });
+        expect(overlap, `${width}x${height} ${url} ${radio}`).toBeNull();
+      }
+    }
+  }
+});
+
+test("hover works with mouse only: Sud marks four communities, leaving clears them, and touch marks none", async ({
+  page,
+}) => {
+  await enterDemo(page, "regional");
+  const southBtn = page.locator(".rl button", { hasText: "Sud" });
+  await southBtn.hover();
+  await expect(page.locator("#cam g.hot")).toHaveCount(4);
+  for (const code of ["01", "08", "11", "13"]) {
+    await expect(page.locator(`#cam g[data-c="${code}"]`)).toHaveClass(/\bhot\b/);
+  }
+  await page.mouse.move(0, 0);
+  await expect(page.locator("#cam g.hot")).toHaveCount(0);
+
+  // Touch pointer events leave no community highlighted (React maps onPointerEnter to pointerover)
+  await southBtn.dispatchEvent("pointerover", { bubbles: true, pointerType: "touch" });
+  await expect(page.locator("#cam g.hot")).toHaveCount(0);
+});
+
+test("clicking outside the open region opens that region, and inside opens that community", async ({ page }) => {
+  await enterDemo(page, "regional");
+  await page.goto("/regional-dashboard?region=south");
+  await page.locator("#cam").waitFor();
+
+  // Click Catalunya (09, east) while south is open -> opens east
+  await page.locator('#cam g[data-c="09"] path').click();
+  await expect(page).toHaveURL(/\/regional-dashboard\?region=east$/);
+  await expect(page.locator("#ph")).toHaveText("Regió Est");
+
+  // Click Comunitat Valenciana (10, inside east) -> opens community 10 and picks it
+  await page.locator('#cam g[data-c="10"] path').click();
+  await expect(page).toHaveURL(/\/regional-dashboard\?region=east&community=10$/);
+  await expect(page.locator('#cam g[data-c="10"]')).toHaveClass(/\bpick\b/);
+});
+
+test("camera and shading animate with motion on and jump immediately with reduced motion", async ({
+  browser,
+  baseURL,
+}) => {
+  // Motion allowed
+  const ctxMotion = await browser.newContext({ baseURL, reducedMotion: "no-preference" });
+  const pageMotion = await ctxMotion.newPage();
+  await pageMotion.addInitScript(() => sessionStorage.setItem("keepinibsa.demo", "regional"));
+  await pageMotion.goto("/regional-dashboard");
+  await expect(pageMotion.locator("html")).toHaveClass(/\bmotion\b/);
+  const camDuration = await pageMotion.locator("#cam").evaluate((el) => getComputedStyle(el).transitionDuration);
+  const pathDuration = await pageMotion
+    .locator('#cam g[data-c="01"] path')
+    .evaluate((el) => getComputedStyle(el).transitionDuration);
+  expect(camDuration).not.toBe("0s");
+  expect(pathDuration).not.toBe("0s");
+  await pageMotion.locator(".rl button", { hasText: "Sud" }).click();
+  const running = await pageMotion.evaluate(
+    () => document.getAnimations().filter((a) => (a as CSSTransition).transitionProperty === "transform").length,
+  );
+  expect(running).toBeGreaterThan(0);
+  await ctxMotion.close();
+
+  // Reduced motion jumps directly
+  const ctxReduced = await browser.newContext({ baseURL, reducedMotion: "reduce" });
+  const pageReduced = await ctxReduced.newPage();
+  await pageReduced.addInitScript(() => sessionStorage.setItem("keepinibsa.demo", "regional"));
+  await pageReduced.goto("/regional-dashboard");
+  await expect(pageReduced.locator("html")).not.toHaveClass(/\bmotion\b/);
+  expect(await pageReduced.locator("#cam").evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0s");
+  await ctxReduced.close();
+});
+
+test("signed-in map uses neutral land colour and — for empty or unknown-overdue communities, and empty manager keeps region camera", async ({
+  page,
+  baseURL,
+}) => {
+  await blockOutside(page, baseURL!);
+  await mockApi(page, baseURL!);
+  const custom = structuredClone(regionalResponse);
+  custom.regions[0].managers[0].agents[0].clients[1].alerts[2].dueAt = null as unknown as string;
+  custom.regions.push({
+    id: 3,
+    slug: "north",
+    name: "Nord",
+    kpis: custom.kpis,
+    managers: [
+      {
+        id: 13,
+        name: "Cap de zona Nord buit",
+        email: "cap13@example.test",
+        kpis: custom.kpis,
+        agents: [],
+      },
+    ],
+    ccaaKpis: [],
+  });
+  await page.route(
+    (url) => url.pathname === "/api/regional-dashboard",
+    async (route) => route.fulfill({ json: custom }),
+  );
+
+  // Empty community 10 inside east
+  await openPreviewRegional(page, "?region=east");
+  await page.locator("#cam").waitFor();
+  await expect(page.locator('#cam text[data-t="10"]')).toHaveText("—");
+  expect(
+    await page.locator('#cam g[data-c="10"] path').evaluate((el) => getComputedStyle(el).fill),
+  ).toBe("rgb(223, 235, 241)");
+
+  // Unknown overdue inside south (community 08) under overdue metric
+  await page.goto("/regional-dashboard?region=south");
+  await page.locator("#cam").waitFor();
+  await page.locator("#m-over").click({ force: true });
+  await expect(page.locator('#cam text[data-t="08"]')).toHaveText("—");
+  expect(
+    await page.locator('#cam g[data-c="08"] path').evaluate((el) => getComputedStyle(el).fill),
+  ).toBe("rgb(223, 235, 241)");
+
+  // Empty manager 13 under north keeps north camera transform
+  await page.goto("/regional-dashboard?region=north");
+  await page.locator("#cam").waitFor();
+  const northTransform = await page.locator("#cam").evaluate((el) => el.style.transform);
+  await page.goto("/regional-dashboard?region=north&manager=13");
+  await page.locator("#cam").waitFor();
+  expect(await page.locator("#cam").evaluate((el) => el.style.transform)).toBe(northTransform);
 });
