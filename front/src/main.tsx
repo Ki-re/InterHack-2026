@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App } from "@/App";
 import { AuthProvider } from "@/auth/auth-context";
 import "@/index.css";
+import "@/styles/design.css";
 import { startMotion } from "@/lib/motion";
 
 const queryClient = new QueryClient({

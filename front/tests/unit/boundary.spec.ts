@@ -10,22 +10,6 @@ import ts from "typescript";
 const SRC = fileURLToPath(new URL("../../src", import.meta.url));
 const ROOTS = ["domain", "demo", "components", "pages"];
 
-/** Old screens that call the API, all on the deletion list. T29 empties this. */
-const OLD = [
-  ..."AIInsightPanel AlertDetailModal AlertRow AlertTable DismissModal FollowUpForm LanguageSwitcher NotificationBell VoiceTextarea"
-    .split(" ")
-    .map((name) => `components/${name}.tsx`),
-  "components/layout/AppLayout.tsx",
-  ...["SpainRegionMap", "RegionalPerformanceTables", "RegionDetailModal", "RegionalKpiCards"].map(
-    (name) => `components/regional/${name}.tsx`,
-  ),
-  "components/ui/card.tsx",
-  "contexts/DemoModeContext.tsx",
-  "contexts/AgentContext.tsx",
-  "pages/Dashboard.tsx",
-  "pages/RegionalDashboard.tsx",
-];
-
 const NETWORK = /\bfetch\s*\(|XMLHttpRequest|sendBeacon|\bWebSocket\b|\bEventSource\b/;
 
 const name = (file: string) => relative(SRC, file).replaceAll("\\", "/");
@@ -75,15 +59,15 @@ function violations(roots: string[], skip: string[]) {
 }
 
 test("nothing under domain/, demo/, components/ or pages/ reaches the API or the network", () => {
-  const { seen, found } = violations(ROOTS, OLD);
+  const { seen, found } = violations(ROOTS, []);
   expect(found).toEqual([]);
   // followed out of the four folders, by alias and by relative path
   expect(seen).toContain("workspace/WorkspaceContext.tsx");
   expect(seen).toContain("lib/format.ts");
 });
 
-test("the check sees an old screen that calls the API", () => {
-  const { found } = violations(["pages/Dashboard.tsx"], []);
+test("the check sees a file that calls the API", () => {
+  const { found } = violations(["workspace/RealWorkspace.tsx"], []);
   expect(found).toContain("api/client.ts is reached");
   expect(found).toContain("api/client.ts talks to the network");
 });
@@ -102,7 +86,7 @@ const DEMO_IMPORTS = [
 ];
 
 test("nothing that only a signed-in session uses reaches demo/", () => {
-  const { seen } = violations(["workspace", "api", "auth", "hooks", "pages/Dashboard.tsx", "pages/RegionalDashboard.tsx"], []);
+  const { seen } = violations(["workspace", "api", "auth", "hooks"], []);
   expect(seen).toContain("workspace/RealWorkspace.tsx");
   expect(seen.filter((file) => file.startsWith("demo/"))).toEqual([]);
 });
