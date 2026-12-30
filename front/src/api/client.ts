@@ -1,3 +1,14 @@
+import { authToken, rejectToken } from "@/auth/token";
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
 export function resolveApiBaseUrl(rawUrl: string | undefined, isProd: boolean): string {
   const trimmed = rawUrl?.trim().replace(/\/+$/, "");
   if (trimmed) return trimmed;
@@ -19,11 +30,18 @@ export async function apiRequest<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
-  const response = await fetch(toApiUrl(path), init);
+  const url = toApiUrl(path);
+  // The token goes to this API and nowhere else; the sign-in carries none.
+  const token =
+    url.startsWith(`${API_BASE_URL}/`) && url !== `${API_BASE_URL}/auth/login` ? authToken() : null;
+  const headers = new Headers(init.headers);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const response = await fetch(url, { ...init, headers });
 
+  if (token && response.status === 401) rejectToken(token);
   if (!response.ok) {
     const detail = await getErrorDetail(response);
-    throw new Error(detail || `Request failed with ${response.status}`);
+    throw new ApiError(detail || `Request failed with ${response.status}`, response.status);
   }
 
   if (response.status === 204) {
