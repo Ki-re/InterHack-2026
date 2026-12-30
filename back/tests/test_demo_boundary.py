@@ -245,3 +245,53 @@ def test_rate_limit_groups_ipv6_by_slash_64_and_keeps_unparseable(db_client, env
     for _ in range(rate_limit.MAX_REQUESTS):
         assert post("not-an-ip").status_code == 200
     assert post("not-an-ip").status_code == 429
+
+
+def test_cors_preflight_allows_only_configured_origin_methods_and_headers(db_client, env):
+    allowed_origin = get_settings().frontend_origin
+
+    ok = db_client.options(
+        "/alerts",
+        headers={
+            "Origin": allowed_origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "Authorization, Content-Type",
+        },
+    )
+    assert ok.status_code == 200
+    assert ok.headers["access-control-allow-origin"] == allowed_origin
+    assert ok.headers["access-control-allow-credentials"] == "true"
+    assert ok.headers["access-control-allow-methods"] == "GET, POST, PATCH"
+    assert (
+        ok.headers["access-control-allow-headers"]
+        == "Accept, Accept-Language, Authorization, Content-Language, Content-Type"
+    )
+
+    bad_origin = db_client.options(
+        "/alerts",
+        headers={
+            "Origin": "https://evil.example",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert bad_origin.status_code == 400
+    assert "access-control-allow-origin" not in bad_origin.headers
+
+    bad_method = db_client.options(
+        "/alerts",
+        headers={
+            "Origin": allowed_origin,
+            "Access-Control-Request-Method": "DELETE",
+        },
+    )
+    assert bad_method.status_code == 400
+
+    bad_header = db_client.options(
+        "/alerts",
+        headers={
+            "Origin": allowed_origin,
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "X-Unexpected",
+        },
+    )
+    assert bad_header.status_code == 400

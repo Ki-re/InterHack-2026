@@ -102,3 +102,36 @@ test("signed in, an action taken now has today's date and sorts above older ones
   expect(formatDay(data.today, 361, "en", { day: "numeric", month: "long", year: "numeric" })).toBe("25 December 2026");
   expect(dismissed(() => 0)).toEqual([["6", 130], ["1", 0]]); // the demo: day 0 is its today
 });
+
+test("undo of an alert's first action removes the history line and restores pending status", () => {
+  const base = [alert("1")];
+  const snapshots: Array<{ status: Alert["status"]; historyLen: number }> = [];
+  let undoFirst: Undo = () => {};
+
+  function Probe() {
+    const [step, setStep] = useState(0);
+    const { alerts, record } = useMemoryActions(base, () => false, () => 0);
+    snapshots.push({ status: alerts[0].status, historyLen: alerts[0].history.length });
+    if (step === 0) {
+      undoFirst = record("1", {
+        channel: "phone",
+        contacted: true,
+        result: "positive",
+        keepOpen: false,
+        note: "Primera gestió",
+      });
+      setStep(1);
+    } else if (step === 1) {
+      undoFirst();
+      setStep(2);
+    }
+    return null;
+  }
+
+  renderToString(createElement(Probe));
+  expect(snapshots).toEqual([
+    { status: "pending", historyLen: 0 },
+    { status: "attended", historyLen: 1 },
+    { status: "pending", historyLen: 0 },
+  ]);
+});

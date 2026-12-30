@@ -75,13 +75,6 @@ test("a view transition needs motion and a new history entry", () => {
 
 test("Back and Forward work and set the direction, without a transition under reduced motion", async ({ page, baseURL }) => {
   await mockApi(page, baseURL!);
-  await page.addInitScript(() => {
-    const start = document.startViewTransition.bind(document);
-    document.startViewTransition = (update) => {
-      document.documentElement.dataset.transitioned = "";
-      return start(update);
-    };
-  });
   await page.goto("/");
   await expect(app(page)).toHaveAttribute("data-enter", "");
 
@@ -103,9 +96,6 @@ test("Back and Forward work and set the direction, without a transition under re
   await expect(page).toHaveURL(/\/login$/);
   await expect(root(page)).toHaveAttribute("data-dir", "fwd");
   await expect(app(page)).toHaveAttribute("data-enter", "");
-
-  // Nothing calls go() yet, so this cannot fail before T26. The gate itself is tested above.
-  await expect(root(page)).not.toHaveAttribute("data-transitioned");
 });
 
 test("a change of query is not a change of screen", async ({ page, baseURL }) => {

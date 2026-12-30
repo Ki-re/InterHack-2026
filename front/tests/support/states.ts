@@ -30,6 +30,7 @@ export const SMOKE_STATES = [
   "filters",
   "alert",
   "act",
+  "dismiss",
   "ai",
   "regional",
   "table",

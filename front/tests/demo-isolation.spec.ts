@@ -1,4 +1,7 @@
 // The demo sends nothing and keeps nothing but the language, and it gives way to a sign-in.
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+
 import { expect, test, type Page } from "@playwright/test";
 
 import { alertRows, blockOutside, mockApi } from "./support/api";
@@ -22,24 +25,57 @@ async function leave(page: Page) {
   await expect(page).toHaveURL(/\/$/);
 }
 
-const REGIONAL_PARAMS = new Set(["region", "manager", "community", "delegate"]);
+const REGIONAL_PARAMS: Record<string, ReadonlySet<string>> = {
+  region: new Set(["south", "canary", "east", "north", "balearic"]),
+  manager: new Set(["east-a", "east-b", "north-a", "north-b", "south-a", "south-b", "balearic", "canary"]),
+  community: new Set(Array.from({ length: 17 }, (_, i) => String(i + 1).padStart(2, "0"))),
+  delegate: new Set(Array.from({ length: 18 }, (_, i) => String(i))),
+};
+
+function allowedBuiltImages(): Set<string> {
+  const allowed = new Set<string>();
+  const pubDir = join(process.cwd(), "public");
+  if (existsSync(pubDir)) {
+    for (const file of readdirSync(pubDir)) {
+      if (/\.(png|jpe?g|webp|svg|ico)$/i.test(file)) allowed.add(`/${file}`);
+    }
+  }
+  const assetsDir = ["node_modules/.e2e/assets", "dist/assets"]
+    .map((rel) => join(process.cwd(), rel))
+    .find((dir) => existsSync(dir));
+  if (assetsDir) {
+    for (const file of readdirSync(assetsDir)) {
+      if (/\.(png|jpe?g|webp|svg|ico)$/i.test(file)) allowed.add(`/assets/${file}`);
+    }
+  }
+  return allowed;
+}
 
 /** Records and aborts everything that is not a static file of the app. Call before the page loads. */
 async function watch(page: Page, baseURL: string) {
   const origin = new URL(baseURL).origin;
   const statics = ["document", "script", "stylesheet", "image", "font"];
+  const builtImages = allowedBuiltImages();
   const isStatic = (url: string, method: string, type: string) => {
     const parsed = new URL(url);
     const allowedRegionalDoc =
       type === "document" &&
       parsed.pathname.startsWith("/regional-dashboard") &&
-      [...parsed.searchParams.keys()].every((key) => REGIONAL_PARAMS.has(key));
+      [...parsed.searchParams.entries()].every(
+        ([key, value]) => key in REGIONAL_PARAMS && REGIONAL_PARAMS[key].has(value),
+      );
+    const allowedImage =
+      type !== "image" ||
+      (builtImages.size > 0
+        ? builtImages.has(parsed.pathname)
+        : /^\/(?:assets\/)?[^/]+\.(?:png|jpe?g|webp|svg|ico)$/i.test(parsed.pathname));
     return (
       parsed.origin === origin &&
       (parsed.search === "" || allowedRegionalDoc) &&
       !parsed.pathname.startsWith("/api/") &&
       method === "GET" &&
-      statics.includes(type)
+      statics.includes(type) &&
+      allowedImage
     );
   };
   const sent: string[] = [];
@@ -111,10 +147,41 @@ test("a visitor uses the demo in both roles: nothing is sent, only the language 
     const image = new Image();
     image.src = "/favicon.svg?x=1"; // a static file, but its address carries data
     await image.decode().catch(() => {});
+    const fakeImg = new Image();
+    fakeImg.src = "/assets/nonexistent-proof.png";
+    await fakeImg.decode().catch(() => {});
+    await fetch("/regional-dashboard?region=bogus").catch(() => {});
     navigator.sendBeacon("/beacon", "x");
   });
-  await expect.poll(() => sent).toEqual(["GET /api/agents", "GET /favicon.svg", "POST /beacon"]);
+  await expect
+    .poll(() => sent)
+    .toEqual([
+      "GET /api/agents",
+      "GET /favicon.svg",
+      "GET /assets/nonexistent-proof.png",
+      "GET /regional-dashboard",
+      "POST /beacon",
+    ]);
 });
+
+async function expectCleanStorage(page: Page, { inDemo }: { inDemo: boolean }) {
+  await expect(async () => {
+    expect(await page.context().cookies()).toEqual([]);
+    expect(
+      await page.evaluate(async () => ({
+        local: Object.keys(localStorage),
+        session: Object.keys(sessionStorage),
+        databases: (await indexedDB.databases()).length,
+        workers: (await navigator.serviceWorker.getRegistrations()).length,
+      })),
+    ).toEqual({
+      local: ["app_lang"],
+      session: inDemo ? ["keepinibsa.demo"] : [],
+      databases: 0,
+      workers: 0,
+    });
+  }).toPass({ timeout: 2000 });
+}
 
 // the first notice: a `ui.*` text with a filled placeholder, through t() and format()
 for (const [language, title] of [
@@ -322,6 +389,7 @@ test("delegate demo handles all 4 channels, dismiss, recover, undo, and 7s toast
   await expect(page.locator("#toast.open")).toHaveClass(/\bopen\b/);
   await page.clock.fastForward(7100);
   await expect(page.locator("#toast")).not.toHaveClass(/\bopen\b/);
+  await expectCleanStorage(page, { inDemo: true });
   expect(sent).toEqual([]);
 });
 
@@ -368,6 +436,7 @@ test("delegate demo AI chat, 6s sample player, mute, and both sample recorders u
   await page.locator("#recstop").click();
   await page.clock.fastForward(1000);
   await expect(page.locator("#trn")).toBeVisible();
+  await expectCleanStorage(page, { inDemo: true });
   expect(sent).toEqual([]);
 });
 
@@ -390,7 +459,9 @@ test("delegate demo notices page, conversation, language change, and leave send 
   await chooseLanguage(page, "ES");
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
   await page.getByRole("button", { name: /Salir/ }).click();
+  await expect(page.locator(".hero")).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
+  await expectCleanStorage(page, { inDemo: false });
   expect(sent).toEqual([]);
 });
 
@@ -424,7 +495,9 @@ test("regional demo drills levels, reloads safely, sorts table, uses clinics vie
   await chooseLanguage(page, "EN");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await page.locator(".demo button").click();
+  await expect(page.locator(".hero")).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
+  await expectCleanStorage(page, { inDemo: false });
   expect(sent).toEqual([]);
 });
 

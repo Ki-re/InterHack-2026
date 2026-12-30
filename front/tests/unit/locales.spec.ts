@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
@@ -146,5 +147,45 @@ test("the locked landing texts are unchanged", () => {
   for (const language of languages) {
     const { hero, footer, team } = load(language).landing;
     expect({ hero, footer, team }, language).toEqual(locked[language]);
+  }
+});
+
+test("every literal key passed to t() in front/src exists in ca, es, and en", () => {
+  const srcDir = new URL("../../src", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+  const keys = new Set<string>();
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry);
+      if (statSync(full).isDirectory()) {
+        walk(full);
+      } else if (/\.tsx?$/.test(entry)) {
+        const content = readFileSync(full, "utf8");
+        for (const match of content.matchAll(/\bt\(\s*(["'])([a-zA-Z0-9_.-]+)\1/g)) {
+          keys.add(match[2]);
+        }
+      }
+    }
+  };
+  walk(srcDir);
+  expect(keys.size).toBeGreaterThan(150);
+
+  const trees = Object.fromEntries(languages.map((lang) => [lang, load(lang)])) as Record<
+    Language,
+    Record<string, unknown>
+  >;
+  const hasKey = (tree: Record<string, unknown>, dotted: string) => {
+    let cur: unknown = tree;
+    for (const part of dotted.split(".")) {
+      if (typeof cur !== "object" || cur === null) return false;
+      cur = (cur as Record<string, unknown>)[part];
+    }
+    return typeof cur === "string";
+  };
+
+  for (const key of keys) {
+    for (const lang of languages) {
+      expect(existsSync(join(srcDir, "locales", `${lang}.json`))).toBe(true);
+      expect(hasKey(trees[lang], key), `missing locale key "${key}" in ${lang}.json`).toBe(true);
+    }
   }
 });

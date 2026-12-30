@@ -10,7 +10,36 @@ import ts from "typescript";
 const SRC = fileURLToPath(new URL("../../src", import.meta.url));
 const ROOTS = ["domain", "demo", "components", "pages"];
 
-const NETWORK = /\bfetch\s*\(|XMLHttpRequest|sendBeacon|\bWebSocket\b|\bEventSource\b/;
+const NETWORK =
+  /\bfetch\b|XMLHttpRequest|sendBeacon|\bWebSocket\b|\bEventSource\b|\bnew\s+Image\b|\.src\s*=\s*(?!["'`])|\blocation\.(?:href\s*=|assign\s*\()/;
+
+const ALLOWED_PACKAGES = new Set([
+  "react",
+  "react-dom",
+  "react-router-dom",
+  "@tanstack/react-query",
+  "@radix-ui/react-slot",
+  "class-variance-authority",
+  "clsx",
+  "tailwind-merge",
+]);
+
+const SIGNED_IN_EXCEPTIONS = [
+  "api/agents.ts",
+  "api/alerts.ts",
+  "api/client.ts",
+  "api/regional-dashboard.ts",
+  "hooks/useAgents.ts",
+  "hooks/useAlerts.ts",
+  "hooks/useNotifications.ts",
+  "workspace/RealWorkspace.tsx",
+];
+
+function packageName(specifier: string): string | null {
+  if (specifier.startsWith("@/") || specifier.startsWith(".")) return null;
+  const parts = specifier.split("/");
+  return specifier.startsWith("@") ? `${parts[0]}/${parts[1]}` : parts[0];
+}
 
 const name = (file: string) => relative(SRC, file).replaceAll("\\", "/");
 
@@ -42,6 +71,14 @@ function imports(file: string): string[] {
     .filter((target) => target !== null);
 }
 
+/** Package names imported by a file (outside local aliases and relative paths). */
+function externalPackages(file: string): string[] {
+  return ts
+    .preProcessFile(readFileSync(file, "utf8"), true, true)
+    .importedFiles.map(({ fileName }) => packageName(fileName))
+    .filter((pkg): pkg is string => pkg !== null);
+}
+
 /** What breaks the rule in the files under `roots` and in those they import. */
 function violations(roots: string[], skip: string[]) {
   const queue = roots.flatMap(sources);
@@ -51,8 +88,12 @@ function violations(roots: string[], skip: string[]) {
     if (seen.has(file) || skip.includes(name(file)) || !/\.tsx?$/.test(file)) continue;
     seen.add(file);
     const source = readFileSync(file, "utf8");
+    const codeOnly = source.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, "");
     if (name(file).startsWith("api/")) found.push(`${name(file)} is reached`);
-    if (NETWORK.test(source)) found.push(`${name(file)} talks to the network`);
+    if (NETWORK.test(codeOnly)) found.push(`${name(file)} talks to the network`);
+    for (const pkg of externalPackages(file)) {
+      if (!ALLOWED_PACKAGES.has(pkg)) found.push(`${name(file)} imports disallowed package ${pkg}`);
+    }
     queue.push(...imports(file));
   }
   return { seen: [...seen].map(name), found };
@@ -100,6 +141,13 @@ test("only the named files import demo/", () => {
           .map((target) => `${name(file)} > ${name(target)}`),
   );
   expect(found.sort()).toEqual([...DEMO_IMPORTS].sort());
+});
+
+test("App.tsx and main.tsx reach the network and API only through named signed-in files", () => {
+  const { seen, found } = violations(["App.tsx", "main.tsx"], SIGNED_IN_EXCEPTIONS);
+  expect(found).toEqual([]);
+  expect(seen).toContain("App.tsx");
+  expect(seen).toContain("main.tsx");
 });
 
 test("domain/ and demo/ reach no network code, without any exception", () => {
