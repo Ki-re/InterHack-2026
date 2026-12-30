@@ -25,7 +25,6 @@ export function Landing() {
   const heroAlert = alerts[0];
 
   const chooserOpen = pathname === "/demo";
-  const behindRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
 
   const arrivalRef = useRef<() => void>(() => {});
@@ -58,7 +57,7 @@ export function Landing() {
 
   return (
     <>
-      <div ref={behindRef} inert={chooserOpen}>
+      <div inert={chooserOpen}>
         <LandingHeader
           activeSection={active}
           onSelectSection={scrollToSection}
