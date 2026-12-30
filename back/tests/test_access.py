@@ -165,7 +165,7 @@ def test_outsider_has_no_me(db_client, sign_in):
     assert status_of(db_client, "GET", "/auth/me", sign_in(OUTSIDER)) == 401
 
 
-@pytest.mark.parametrize("address", ["%@example.test", "on_@example.test"])
+@pytest.mark.parametrize("address", ["%@example.test", "o%@example.test", "on_@example.test"])
 def test_address_match_is_exact(db_client, account, address):
     user, password = account(address)
     assert status_of(db_client, "GET", "/agents", bearer(create_access_token(user))) == 401
