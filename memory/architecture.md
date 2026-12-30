@@ -41,6 +41,7 @@
 - Regional hierarchy tables are seeded by migration `0003_create_regional_dashboard.py`.
 
 ## Infra Flow
+- Frontend container (`front/nginx.conf`) serves `index.html` with `Cache-Control: no-cache`, strict CSP (`default-src 'self'`, `script-src 'self'`, `style-src 'self'`, `img-src 'self' data:`, `font-src 'self'`, `connect-src 'self'`, `media-src 'self' blob:`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `X-Frame-Options: DENY` (repeating `nosniff` in the immutable static-asset block).
 - `./start.ps1` creates `.env` from `.env.example` when missing.
 - `./start.ps1` runs Alembic migrations when `back/app.db` is missing.
 - Docker Compose starts backend and frontend with bind-mounted source for hot reload.
