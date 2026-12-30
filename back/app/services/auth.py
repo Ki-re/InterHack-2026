@@ -25,7 +25,10 @@ from app.models.user import User
 logger = logging.getLogger(__name__)
 
 PASSWORD_ALGORITHM = "pbkdf2_sha256"
-PASSWORD_ITERATIONS = 260_000
+# verify_password accepts hashes made with this count and no other, so it must match what
+# hash_password writes. After a change, every account needs its password set again with
+# scripts/create_account.py.
+PASSWORD_ITERATIONS = 600_000
 security = HTTPBearer(auto_error=False)
 
 Role = Literal["sales_delegate", "regional_manager"]
@@ -64,7 +67,7 @@ def verify_password(password: str, hashed_password: str) -> bool:
     except ValueError:
         return False
 
-    if algorithm != PASSWORD_ALGORITHM:
+    if algorithm != PASSWORD_ALGORITHM or iterations != PASSWORD_ITERATIONS:
         return False
 
     digest = _password_digest(password, salt, iterations)

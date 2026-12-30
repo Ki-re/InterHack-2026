@@ -12,6 +12,7 @@ import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.services import auth
 from app.services.auth import get_user_by_email, verify_password
 from scripts import create_account
 
@@ -82,6 +83,24 @@ def test_replace_only_after_asking(run, run_db):
 
     run(STAFF, second, second)
     assert verify_password(second, stored(run_db).hashed_password)
+
+
+def test_a_hash_with_another_count_waits_for_the_script(run, run_db, db_client, monkeypatch):
+    password = secrets.token_urlsafe(12)
+    with monkeypatch.context() as patch:
+        patch.setattr(auth, "PASSWORD_ITERATIONS", 260_000)
+        run_db(lambda session: auth.create_user(session, STAFF, password))
+    assert "$260000$" in stored(run_db).hashed_password
+
+    def sign_in(with_password):
+        return db_client.post("/auth/login", json={"email": STAFF, "password": with_password})
+
+    refused, wrong = sign_in(password), sign_in(password + "x")
+    assert refused.status_code == 401
+    assert (refused.status_code, refused.text) == (wrong.status_code, wrong.text)
+
+    run(STAFF, password, password)
+    assert sign_in(password).status_code == 200
 
 
 def test_needs_a_terminal(tmp_path):
