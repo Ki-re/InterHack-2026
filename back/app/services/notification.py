@@ -3,7 +3,8 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import String, and_, cast, func, select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import AsyncSessionLocal as async_session_factory
@@ -13,12 +14,13 @@ from app.models.regional_dashboard import Client, RegionalAlert, SalesAgent
 logger = logging.getLogger(__name__)
 
 _HIGH_RISK_THRESHOLD_DAYS = 2
+_SQLITE_BUSY_TIMEOUT_MS = 5000
 # The job and the list must agree on which row is the newest; id breaks same-second ties.
 _NEWEST_FIRST = (Notification.created_at.desc(), Notification.id.desc())
 
 
 async def get_notifications_for_agent(session: AsyncSession, agent_id: int) -> list[Notification]:
-    """The newest notification of each alert. Older rows stay in the table and are not sent."""
+    """The newest notification of each pending alert. Older and non-pending rows are omitted."""
     ranked = (
         select(
             Notification.id,
@@ -26,7 +28,8 @@ async def get_notifications_for_agent(session: AsyncSession, agent_id: int) -> l
             .over(partition_by=Notification.alert_id, order_by=_NEWEST_FIRST)
             .label("rank"),
         )
-        .where(Notification.agent_id == agent_id)
+        .join(RegionalAlert, cast(RegionalAlert.id, String) == Notification.alert_id)
+        .where(Notification.agent_id == agent_id, RegionalAlert.status == "pending")
         .subquery()
     )
     result = await session.execute(
@@ -77,46 +80,55 @@ async def run_daily_notifications() -> None:
     Scoped per sales agent using real DB data."""
     threshold = datetime.now(UTC) - timedelta(days=_HIGH_RISK_THRESHOLD_DAYS)
 
-    async with async_session_factory() as session:
-        result = await session.execute(
-            select(RegionalAlert, Client, SalesAgent)
-            .join(Client, RegionalAlert.client_id == Client.id)
-            .join(SalesAgent, Client.agent_id == SalesAgent.id)
-            .where(
-                and_(
-                    RegionalAlert.status == "pending",
-                    RegionalAlert.risk_level == "high",
-                    RegionalAlert.created_at <= threshold,
+    try:
+        async with async_session_factory() as session:
+            conn = await session.connection()
+            if conn.dialect.name == "sqlite":
+                await conn.exec_driver_sql(f"PRAGMA busy_timeout = {_SQLITE_BUSY_TIMEOUT_MS}")
+                await conn.exec_driver_sql("BEGIN IMMEDIATE")
+
+            result = await session.execute(
+                select(RegionalAlert, Client, SalesAgent)
+                .join(Client, RegionalAlert.client_id == Client.id)
+                .join(SalesAgent, Client.agent_id == SalesAgent.id)
+                .where(
+                    and_(
+                        RegionalAlert.status == "pending",
+                        RegionalAlert.risk_level == "high",
+                        RegionalAlert.created_at <= threshold,
+                    )
                 )
             )
-        )
-        rows = result.all()
+            rows = result.all()
 
-        if not rows:
-            return
+            if not rows:
+                await session.rollback()
+                return
 
-        for alert, client, agent in rows:
-            alert_id_str = str(alert.id)
-            days_old = (datetime.now(UTC) - alert.created_at.replace(tzinfo=UTC)).days
-            body = (
-                f"El client {client.name} porta {days_old} dies amb "
-                f"una alerta d'alt risc sense resoldre. Revisa i gestiona l'alerta."
-            )
-            newest = await _newest_notification(session, agent.id, alert_id_str)
-            if newest is not None:
-                if newest.read_at is None:
-                    newest.body = body
-                    continue
-                if newest.created_at.date() >= datetime.now(UTC).date():
-                    continue
+            for alert, client, agent in rows:
+                alert_id_str = str(alert.id)
+                days_old = (datetime.now(UTC) - alert.created_at.replace(tzinfo=UTC)).days
+                body = (
+                    f"El client {client.name} porta {days_old} dies amb "
+                    f"una alerta d'alt risc sense resoldre. Revisa i gestiona l'alerta."
+                )
+                newest = await _newest_notification(session, agent.id, alert_id_str)
+                if newest is not None:
+                    if newest.read_at is None:
+                        newest.body = body
+                        continue
+                    if newest.created_at.date() >= datetime.now(UTC).date():
+                        continue
 
-            notif = Notification(
-                agent_id=agent.id,
-                alert_id=alert_id_str,
-                title=f"⚠️ Alerta prioritat alta: {client.name}",
-                body=body,
-            )
-            session.add(notif)
+                notif = Notification(
+                    agent_id=agent.id,
+                    alert_id=alert_id_str,
+                    title=f"⚠️ Alerta prioritat alta: {client.name}",
+                    body=body,
+                )
+                session.add(notif)
 
-        await session.commit()
-        logger.info("Notification job completed: %d stale alerts processed", len(rows))
+            await session.commit()
+            logger.info("Notification job completed: %d stale alerts processed", len(rows))
+    except OperationalError as exc:
+        logger.warning("Notification job skipped because database lock was busy: %s", exc)
