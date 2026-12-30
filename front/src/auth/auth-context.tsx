@@ -48,17 +48,22 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+/** The one check of a session's shape, for what is stored and for what the server answers. */
+export function asSession({ token, user }: Session): Session | null {
+  const valid =
+    typeof token === "string" &&
+    token.trim() !== "" &&
+    !token.startsWith("mock-token") &&
+    Number.isInteger(user.id) &&
+    typeof user.name === "string" &&
+    typeof user.email === "string" &&
+    (user.role === "sales_delegate" || user.role === "regional_manager");
+  return valid ? { token, user } : null;
+}
+
 function parseSession(raw: string): Session | null {
   try {
-    const { token, user } = JSON.parse(raw) as Session;
-    const valid =
-      typeof token === "string" &&
-      token !== "" &&
-      !token.startsWith("mock-token") &&
-      typeof user.name === "string" &&
-      typeof user.email === "string" &&
-      (user.role === "sales_delegate" || user.role === "regional_manager");
-    return valid ? { token, user } : null;
+    return asSession(JSON.parse(raw) as Session);
   } catch {
     return null;
   }
@@ -81,6 +86,9 @@ const storedToken = () => parseSession(storedValue() ?? "")?.token ?? null;
 function removeStoredSession(token: string | null) {
   if (token && storedToken() === token) withStorage(() => localStorage.removeItem(STORAGE_KEY));
 }
+
+/** Signing out starts here, at the click: the page may close before its screens are gone. */
+export const forgetStoredSession = () => removeStoredSession(authToken());
 
 export const hasStoredSession = () => readStoredSession() !== null;
 
@@ -126,11 +134,15 @@ export function AuthProvider({ signIn, children }: { signIn: SignIn; children: R
 
   const login = useCallback(
     async (credentials: AuthCredentials, signal: AbortSignal) => {
-      const next = await signIn(credentials, signal);
+      const before = storedToken();
+      const answer = await signIn(credentials, signal);
       signal.throwIfAborted();
+      // Another tab signed in while this answer was on its way: all tabs keep that session.
+      const stored = readStoredSession();
+      const next = stored && stored.token !== before ? stored : answer;
       replaceSession(next);
       setExpired(false);
-      withStorage(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(next)));
+      if (next === answer) withStorage(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(next)));
       return next.user;
     },
     [signIn, replaceSession],

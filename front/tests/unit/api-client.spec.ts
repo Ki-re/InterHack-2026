@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { API_BASE_URL, apiRequest, resolveApiBaseUrl } from "@/api/client";
+import { API_BASE_URL, apiRequest, resolveApiBaseUrl, takesBearer } from "@/api/client";
 import { setAuthToken } from "@/auth/token";
 
 test("resolveApiBaseUrl handles empty, unset, and explicit values in dev and prod", () => {
@@ -49,8 +49,25 @@ test("the cross-origin development API gets the bearer, except on sign-in", asyn
 
 test("another address gets no bearer", async () => {
   expect(
-    await sentTo("http://other.example.test/agents", "http://localhost:8000.example.test/agents", "http://localhost:80001/agents"),
+    await sentTo("http://other.example.test/agents", "http://localhost:8000.example.test/agents", "http://localhost:8001/agents"),
   ).toEqual([null, null, null]);
+});
+
+test("the bearer follows the resolved address, with the relative base of production", () => {
+  const page = "https://keepinibsa.example.test/dashboard";
+  const takes = (url: string) => takesBearer(url, "/api", page);
+  for (const url of ["/api/agents", "https://keepinibsa.example.test/api/agents"]) expect(takes(url), url).toBe(true);
+  for (const url of [
+    "/api/../other",
+    "/api/%2e%2e/other",
+    "/apis/agents",
+    "https://other.example.test/api/agents",
+    "//other.example.test/api/agents",
+    "/api/auth/login",
+    "/api/auth/login?next=1",
+    "/api/x/../auth/login",
+  ])
+    expect(takes(url), url).toBe(false);
 });
 
 test("production build with empty VITE_API_URL requests /api/agents", async ({ page }) => {

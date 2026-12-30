@@ -32,7 +32,7 @@
 ## Data Flow
 - `front/src/App.tsx` configures a React Router data router inside `LanguageProvider` and `Stage`, syncing navigation history via `router.subscribe(() => rememberEntry())`.
 - `/` and `/demo` render the four-section landing page and profile chooser (`Landing.tsx`). Entering either demo role stores `sessionStorage["keepinibsa.demo"]` and mounts `DemoWorkspace` inside `AppShell` with zero backend API requests.
-- `/login` signs in through `POST /auth/login` and stores token and user under `localStorage["inibsa.salesDelegateSession"]`; `api/client.ts` sends the token with every request to the API.
+- `/login` signs in through `POST /auth/login` and stores token and user under `localStorage["inibsa.salesDelegateSession"]`; `api/client.ts` sends the token with every request to the API except the sign-in. The unused speech helper in `api/ai.ts` calls `fetch` directly, without it.
 - `/dashboard`, `/dashboard/alerts/:alertId`, `/assistant`, `/assistant/:alertId`, `/regional-dashboard`, `/regional-dashboard/table`, and `/regional-dashboard/clinics` run inside `AppShell` and `Drawer` backed by either `DemoWorkspace` or `RealWorkspace` (`GET /alerts`, `GET /agents`, `GET /notifications`, `GET /regional-dashboard` via TanStack Query).
 
 ## Backend Flow

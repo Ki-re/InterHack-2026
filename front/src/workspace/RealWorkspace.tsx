@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { getRegionalDashboard } from "@/api/regional-dashboard";
-import { DELEGATE_KEY, useAuth } from "@/auth/auth-context";
+import { DELEGATE_KEY, forgetStoredSession, useAuth } from "@/auth/auth-context";
 import { daysBetween } from "@/domain/dates";
 import type { Alert, Notice } from "@/domain/types";
 import { useAgents } from "@/hooks/useAgents";
@@ -76,8 +76,8 @@ type AreaProps = { leave: () => void; children: ReactNode };
 export function RealWorkspace({ area, children }: { area: Workspace["role"]; children: ReactNode }) {
   const { logout } = useAuth();
   const go = useGo();
-  // As in the demo: sign out once these screens are gone. Signing out first would let their guard
-  // send the visitor to /demo, not to the landing page.
+  // The stored session goes at the click. The rest follows, as in the demo, once these screens are
+  // gone: done first, it would let their guard send the visitor to /demo, not to the landing page.
   const leaving = useRef(false);
   const signOut = useRef(logout);
   signOut.current = logout;
@@ -89,6 +89,7 @@ export function RealWorkspace({ area, children }: { area: Workspace["role"]; chi
   );
   const leave = () => {
     leaving.current = true;
+    forgetStoredSession();
     go("/");
   };
 

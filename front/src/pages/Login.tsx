@@ -43,7 +43,7 @@ export function Login() {
     const password = String(formData.get("password") ?? "");
 
     const missingEmail = !email.trim();
-    const missingPassword = !password.trim();
+    const missingPassword = !password; // sent as typed: spaces may be the password
     if (missingEmail || missingPassword) {
       setInvalid({ email: missingEmail, password: missingPassword });
       setError(t("login.error_required"));

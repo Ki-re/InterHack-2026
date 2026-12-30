@@ -61,11 +61,12 @@ for (const role of ["sales_delegate", "regional_manager"] as const) {
     expect(await chosenDelegate(page)).toBeNull();
     const session = JSON.parse((await stored(page))!);
     expect(session.user).toEqual(user);
+    expect([session.token]).toEqual(api.tokens);
 
     const [first, ...later] = api.requests;
     expect([first.method, first.path, first.headers.authorization]).toEqual(["POST", "/auth/login", undefined]);
     expect(later.length).toBeGreaterThan(0);
-    expect(later.map((r) => r.headers.authorization)).toEqual(later.map(() => `Bearer ${session.token}`));
+    expect(later.map((r) => r.headers.authorization)).toEqual(later.map(() => `Bearer ${api.tokens[0]}`));
   });
 }
 
@@ -93,6 +94,9 @@ for (const [name, status, message] of [
   ["sign-in switched off", 503, DOWN],
   ["no answer", 0, DOWN],
   ["a page instead of an answer", 200, DOWN],
+  ["no token in the answer", { user: account("sales_delegate") }, DOWN],
+  ["a blank token", { access_token: " ", user: account("sales_delegate") }, DOWN],
+  ["no number for the user", { access_token: "t", user: { ...account("sales_delegate"), id: "1" } }, DOWN],
 ] as const) {
   test(`sign-in refused, ${name}: its own message, nothing kept`, async ({ page, baseURL }) => {
     await mockApi(page, baseURL!);
@@ -101,7 +105,9 @@ for (const [name, status, message] of [
         ? route.abort()
         : status === 200
           ? route.fulfill({ contentType: "text/html", body: "<p>Server words</p>" })
-          : route.fulfill({ status, json: { detail: "Server words" } }),
+          : typeof status === "object"
+            ? route.fulfill({ json: status })
+            : route.fulfill({ status, json: { detail: "Server words" } }),
     );
     await page.goto("/login");
     await fillLogin(page, account("sales_delegate").email);
@@ -144,6 +150,8 @@ for (const [name, value] of [
   ["text that is not JSON", "{"],
   ["no user", JSON.stringify({ token: "x" })],
   ["no token", JSON.stringify({ user })],
+  ["a blank token", JSON.stringify({ token: " ", user })],
+  ["no number for the user", JSON.stringify({ token: "x", user: { ...user, id: undefined } })],
   ["an unknown role", JSON.stringify({ token: "x", user: { ...user, role: "admin" } })],
 ] as const) {
   test(`a stored session with ${name} is dropped at start`, async ({ page, baseURL }) => {
@@ -245,6 +253,66 @@ test("signing out removes its own stored session only", async ({ page, baseURL }
   await leave(page);
 
   expect(await stored(page)).toBe(newer);
+});
+
+test("the stored session is gone at the click on exit, before the page changes", async ({ page, baseURL }) => {
+  await mockApi(page, baseURL!);
+  await signIn(page, "sales_delegate");
+  // read in the same task as the click: React and the router have not moved yet
+  const kept = await page.getByRole("button", { name: /Sortir/ }).evaluate((button: HTMLElement, key) => {
+    button.click();
+    return localStorage.getItem(key);
+  }, SESSION_KEY);
+  expect(kept).toBeNull();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test("a sign-in answered after another tab signed in does not replace that session", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const api = await mockApi(page, baseURL!);
+  const held = await hold(page, "**/api/auth/login");
+  await page.goto("/login");
+  await fillLogin(page, account("sales_delegate", 1).email);
+  await expect.poll(() => held.length).toBe(1);
+
+  const other = await context.newPage();
+  await other.goto("/login");
+  await fillLogin(other, account("sales_delegate", 2).email);
+  await expect(other.locator(".hd .role")).toHaveText("Delegat de prova 2");
+  await held[0].fallback();
+
+  for (const tab of [page, other]) await expect(tab.locator(".hd .role")).toHaveText("Delegat de prova 2");
+  expect(api.tokens).toHaveLength(2);
+  expect(await storedToken(page)).toBe(api.tokens[0]);
+});
+
+test("a password of spaces is sent as typed; an empty one is not sent", async ({ page, baseURL }) => {
+  await mockApi(page, baseURL!);
+  const sent: unknown[] = [];
+  await page.route("**/api/auth/login", (route) => {
+    sent.push(route.request().postDataJSON().password);
+    return route.fulfill(REFUSED);
+  });
+  await page.goto("/login");
+  await fillLogin(page, user.email, "");
+  await expect(page.locator("#login-password")).toHaveAttribute("aria-invalid", "true");
+  expect(sent).toEqual([]);
+  await fillLogin(page, user.email, " ".repeat(8));
+  await expect(page.getByRole("alert")).toHaveText(WRONG);
+  expect(sent).toEqual([" ".repeat(8)]);
+});
+
+test("the mock takes a token only to the letter", async ({ page, baseURL }) => {
+  await mockApi(page, baseURL!);
+  await page.goto("/login");
+  const ask = (token: string) =>
+    page.evaluate((t) => fetch("/api/agents", { headers: { Authorization: `Bearer ${t}` } }).then((r) => r.status), token);
+  expect(await ask("test.sales_delegate.1.seeded")).toBe(200);
+  expect(await ask("test.sales_delegate.1.")).toBe(401);
+  expect(await ask("test.sales_delegate.1.another")).toBe(401);
 });
 
 test("a late 401 of an old token does not end the next session", async ({ page, baseURL }) => {

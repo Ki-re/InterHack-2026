@@ -26,14 +26,23 @@ function toApiUrl(path: string): string {
     : `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
+/** The token goes to this API and nowhere else; the sign-in carries none. Compares resolved addresses. */
+export function takesBearer(url: string, base: string, page?: string): boolean {
+  const root = new URL(`${base}/`, page);
+  const { origin, pathname } = new URL(url, page);
+  return (
+    origin === root.origin &&
+    pathname.startsWith(root.pathname) &&
+    pathname !== `${root.pathname}auth/login`
+  );
+}
+
 export async function apiRequest<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
   const url = toApiUrl(path);
-  // The token goes to this API and nowhere else; the sign-in carries none.
-  const token =
-    url.startsWith(`${API_BASE_URL}/`) && url !== `${API_BASE_URL}/auth/login` ? authToken() : null;
+  const token = takesBearer(url, API_BASE_URL, globalThis.location?.href) ? authToken() : null;
   const headers = new Headers(init.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
   const response = await fetch(url, { ...init, headers });

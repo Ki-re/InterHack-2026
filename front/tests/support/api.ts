@@ -38,21 +38,30 @@ export function account(role: UserRole, agentId = 1): AuthUser {
   return { id: row.id, name: row.name, email: row.email, role };
 }
 
-/** Who a request comes from: null without a bearer of the mock. A manager has no agent id. */
+/** Every token the mock takes, with its owner's agent id (a manager has none): the seeded ones and those its sign-in gave out. */
+const issued = new Map<string, number | null>([
+  [bearer("regional_manager"), null],
+  ...agentRows.map((a) => [bearer("sales_delegate", a.id), a.id] as const),
+]);
+
+/** Who a request comes from: null without a bearer the mock gave out, to the letter. */
 function caller(header: string | undefined): { agentId: number | null } | null {
-  const match = /^Bearer test\.(?:sales_delegate\.(\d+)|regional_manager)\./.exec(header ?? "");
-  return match ? { agentId: match[1] ? Number(match[1]) : null } : null;
+  const agentId = issued.get(header?.replace(/^Bearer /, "") ?? "");
+  return agentId === undefined ? null : { agentId };
 }
 
-function login(body: { email: string; password: string }) {
+function login(body: { email: string; password: string }, tokens: string[]) {
   const email = body.email.toLowerCase();
   const agent = agentRows.find((a) => a.email === email);
   const manager = managerRows.find((m) => m.email === email);
   if (body.password !== PASSWORD || !(agent || manager)) return null;
   const role: UserRole = agent ? "sales_delegate" : "regional_manager";
   const row = (agent ?? manager)!;
+  const token = bearer(role, agent?.id, `login-${randomUUID()}`);
+  issued.set(token, agent?.id ?? null);
+  tokens.push(token);
   return {
-    access_token: bearer(role, agent?.id, "login"),
+    access_token: token,
     token_type: "bearer",
     user: { id: row.id, name: row.name, email: row.email, role, agent_id: agent?.id ?? null },
   };
@@ -380,11 +389,13 @@ export type ApiMock = {
   mode: "ok" | "error" | "empty" | "hang";
   /** Every request under /api. `path` is what follows /api, with the query. */
   requests: ApiRequest[];
+  /** The token of every sign-in, as it was given out. */
+  tokens: string[];
   outside: string[];
 };
 
 export async function mockApi(page: Page, baseURL: string): Promise<ApiMock> {
-  const api: ApiMock = { mode: "ok", requests: [], outside: await blockOutside(page, baseURL) };
+  const api: ApiMock = { mode: "ok", requests: [], tokens: [], outside: await blockOutside(page, baseURL) };
   const origin = new URL(baseURL).origin;
 
   await page.context().route(
@@ -399,7 +410,7 @@ export async function mockApi(page: Page, baseURL: string): Promise<ApiMock> {
       if (api.mode === "error") return route.fulfill({ status: 500, json: { detail: "Error inventat" } });
 
       if (request.method() === "POST" && path === "/auth/login") {
-        const session = login(request.postDataJSON());
+        const session = login(request.postDataJSON(), api.tokens);
         return session
           ? route.fulfill({ json: session })
           : route.fulfill({ status: 401, json: { detail: "Invalid email or password." } });
