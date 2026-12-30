@@ -9,7 +9,7 @@ import type { MetricKey, SortKey } from "@/pages/Regional";
 import { useWorkspace } from "@/workspace/WorkspaceContext";
 
 import { WeekChange } from "./WeekChange";
-import { formatMetric } from "./metrics";
+import { formatMetric, metricStatus } from "./metrics";
 
 export type TableEntry = {
   id: string;
@@ -55,7 +55,7 @@ export function TableRow({
   const { t, language } = useTranslation();
   const { today } = useWorkspace();
   const isClient = entry.act === "cl";
-  const critical = !isClient && entry.kpis.status === "critical";
+  const critical = !isClient && metricStatus(entry.kpis) === "critical";
   const speaker = { t, today, language };
 
   const pendingAlerts = isClient

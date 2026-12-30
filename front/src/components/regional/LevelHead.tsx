@@ -5,6 +5,8 @@ import type { Kpis, Level } from "@/domain/types";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/workspace/WorkspaceContext";
 
+import { metricStatus } from "./metrics";
+
 const STATUS_ICON: Record<Kpis["status"], IconName> = {
   good: "check",
   warning: "warn",
@@ -89,6 +91,8 @@ export function LevelHead({
           ? regionalRegionName(region, t)
           : t("regional_dashboard.all_regions");
 
+  const status = metricStatus(kpis);
+
   return (
     <>
       <Breadcrumb />
@@ -96,10 +100,12 @@ export function LevelHead({
         <h1 id="ph" className={headingClass} tabIndex={-1}>
           {heading}
         </h1>
-        <p className={cn("stt", kpis.status)}>
-          <Icon name={STATUS_ICON[kpis.status]} />
-          {t(`regional_dashboard.status.${kpis.status}`)}
-        </p>
+        {status && (
+          <p className={cn("stt", status)}>
+            <Icon name={STATUS_ICON[status]} />
+            {t(`regional_dashboard.status.${status}`)}
+          </p>
+        )}
         {extra}
       </div>
     </>

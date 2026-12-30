@@ -13,7 +13,7 @@ import type { Alert, Kpis } from "@/domain/types";
 import { type MetricKey, useRegional } from "@/pages/Regional";
 import { useWorkspace } from "@/workspace/WorkspaceContext";
 
-import { compareMetricValues, formatMetric, metricValue } from "./metrics";
+import { compareMetricValues, formatMetric, metricStatus, metricValue } from "./metrics";
 
 function metricLabel(metric: MetricKey, t: (key: string) => string): string {
   if (metric === "score") return t("ui.reg.index100");
@@ -70,7 +70,10 @@ function ListRow({ title, subtitle, value, communities, onClick }: ListRowProps)
 function worstNonGood<T>(items: readonly T[], kpisOfItem: (item: T) => Kpis, limit: number): T[] {
   return items
     .map((item) => ({ item, kpis: kpisOfItem(item) }))
-    .filter((x) => x.kpis.status !== "good")
+    .filter((x) => {
+      const status = metricStatus(x.kpis);
+      return status !== null && status !== "good";
+    })
     .sort((a, b) => a.kpis.score - b.kpis.score)
     .slice(0, limit)
     .map((x) => x.item);

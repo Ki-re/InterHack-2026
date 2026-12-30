@@ -278,9 +278,14 @@ test("signed-in agent 1 in communities 01 and 08 (kept on reload) vs under manag
   await expect(page).toHaveURL(/\?region=south&manager=11&delegate=1$/);
   await expect(METRIC_VALUES(page).first()).toHaveText("37");
 
-  // Empty community renders ui.state.region_empty
+  // Empty community renders ui.state.region_empty, no status line, — for score/churn, 0 for pending/overdue
   await page.goto("/regional-dashboard?region=east&community=10");
   await expect(page.locator(".pn .state")).toHaveText("Aquí no hi ha cap alerta");
+  await expect(page.locator(".pn .stt")).toHaveCount(0);
+  await expect(page.locator("#m-score + span b")).toHaveText("—");
+  await expect(page.locator("#m-pend + span b")).toHaveText("0");
+  await expect(page.locator("#m-over + span b")).toHaveText("0");
+  await expect(page.locator("#m-churn + span b")).toHaveText("—");
 
   // Custom mock: north region with a manager and 0 delegates (must not divide by zero) + 82 clients under agent 1
   const big = structuredClone(regionalResponse);
@@ -313,8 +318,26 @@ test("signed-in agent 1 in communities 01 and 08 (kept on reload) vs under manag
     async (route) => route.fulfill({ json: big }),
   );
   await page.goto("/regional-dashboard");
-  await expect(page.locator(".rl button", { hasText: "Nord" }).locator(".v")).toHaveText("0");
-  await expect(page.locator(".rl button", { hasText: "Nord" }).locator(".v")).not.toContainText("NaN");
+  await expect(page.locator(".rl button", { hasText: "Nord" }).locator(".v")).toHaveText("—");
+  await page.locator("#f1").click();
+  await expect(page.locator(".rl button", { hasText: "Cap de zona de prova Nord" })).toHaveCount(0);
+
+  // Table agrees: — for score/churn, 0 for pending/overdue, no critical status, and sorts last in both directions
+  await page.goto("/regional-dashboard/table");
+  const northRow = page.locator(".tbl tbody tr", { hasText: "Nord" });
+  await expect(northRow.locator("td").nth(0)).toHaveText("—");
+  await expect(northRow.locator("td").nth(1)).toHaveText("0");
+  await expect(northRow.locator("td").nth(2)).toHaveText("0");
+  await expect(northRow.locator("td").nth(3)).toHaveText("—");
+  await expect(northRow).not.toContainText("Risc operatiu");
+  await page.locator("#s-score").click();
+  await expect(page.locator(".tbl tbody tr").last()).toContainText("Nord");
+  await page.locator("#s-score").click();
+  await expect(page.locator(".tbl tbody tr").last()).toContainText("Nord");
+  await page.locator("#s-churn").click();
+  await expect(page.locator(".tbl tbody tr").last()).toContainText("Nord");
+  await page.locator("#s-churn").click();
+  await expect(page.locator(".tbl tbody tr").last()).toContainText("Nord");
 
   await page.goto("/regional-dashboard?region=south&manager=11&delegate=1");
   await expect(page.locator(".rl details")).toHaveCount(8);
