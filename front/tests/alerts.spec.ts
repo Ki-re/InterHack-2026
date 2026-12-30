@@ -154,19 +154,40 @@ test("after a shared link to an alert the list opens at its top", async ({ page 
 });
 
 test("with motion the numbers rise on entry only, and the number is shared with the alert", async ({ page }) => {
+  await page.addInitScript(() => {
+    const log = { rises: 0, mors: 0 };
+    (window as unknown as { __listMotion: typeof log }).__listMotion = log;
+    document.addEventListener("animationstart", (event) => {
+      if (event.animationName === "rise") log.rises += 1;
+    });
+    const watchHtml = () => {
+      new MutationObserver(() => {
+        if (document.documentElement.classList.contains("mor")) log.mors += 1;
+      }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    };
+    if (document.documentElement) watchHtml();
+    else document.addEventListener("DOMContentLoaded", watchHtml);
+  });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await enterDemo(page, "delegate");
-  const rising = () =>
-    page.evaluate(() => document.getAnimations().filter((a) => (a as CSSAnimation).animationName === "rise").length);
+  const readLog = () =>
+    page.evaluate(() => (window as unknown as { __listMotion: { rises: number; mors: number } }).__listMotion);
   const html = page.locator("html");
 
-  await expect.poll(rising).toBe(4);
+  await expect.poll(() => readLog().then((l) => l.rises)).toBe(4);
+  await page.evaluate(() => {
+    (window as unknown as { __listMotion: { rises: number; mors: number } }).__listMotion.rises = 0;
+  });
   await page.locator("#t-rest").click();
   await expect(rows(page)).toHaveCount(6);
-  expect(await rising()).toBe(0);
+  expect((await readLog()).rises).toBe(0);
   await expect(html).not.toHaveClass(/\bmor\b/);
 
+  await page.evaluate(() => {
+    (window as unknown as { __listMotion: { rises: number; mors: number } }).__listMotion.mors = 0;
+  });
   await rows(page).first().getByRole("link").click();
+  await expect.poll(() => readLog().then((l) => l.mors)).toBeGreaterThan(0);
   await expect(html).toHaveClass(/\bmor\b/);
   await page.locator(".logo").click();
   await expect(rows(page).first()).toHaveClass(/\bcur\b/);
@@ -320,16 +341,32 @@ test("a signed-in delegate chooses among the delegates of the API only", async (
 });
 
 test("with motion the popover moves both ways, and no row rises after a filter or a delegate", async ({ page }) => {
+  await page.addInitScript(() => {
+    const log = { rises: 0, popMoves: 0 };
+    (window as unknown as { __popMotion: typeof log }).__popMotion = log;
+    document.addEventListener("animationstart", (event) => {
+      if (event.animationName === "rise") log.rises += 1;
+    });
+    document.addEventListener("transitionstart", (event) => {
+      if ((event.target as HTMLElement)?.id === "pop") log.popMoves += 1;
+    });
+  });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await enterDemo(page, "delegate");
-  const rising = () =>
-    page.evaluate(() => document.getAnimations().filter((a) => (a as CSSAnimation).animationName === "rise").length);
+  const readLog = () =>
+    page.evaluate(() => (window as unknown as { __popMotion: { rises: number; popMoves: number } }).__popMotion);
+  const resetPop = () =>
+    page.evaluate(() => {
+      (window as unknown as { __popMotion: { rises: number; popMoves: number } }).__popMotion.popMoves = 0;
+    });
 
+  await resetPop();
   await page.locator("#flt").click();
-  expect(await moving(page)).toBeGreaterThan(0);
+  await expect.poll(() => readLog().then((l) => l.popMoves)).toBeGreaterThan(0);
   await expect.poll(() => moving(page)).toBe(0);
+  await resetPop();
   await page.locator("#flt").click();
-  expect(await moving(page)).toBeGreaterThan(0);
+  await expect.poll(() => readLog().then((l) => l.popMoves)).toBeGreaterThan(0);
 
   // each control after a fresh entrance, and each mounts rows that were not there
   const changes = [
@@ -345,11 +382,14 @@ test("with motion the popover moves both ways, and no row rises after a filter o
   ];
   for (const change of changes) {
     await page.reload();
-    await expect.poll(rising).toBe(4);
+    await expect.poll(() => readLog().then((l) => l.rises)).toBe(4);
+    await page.evaluate(() => {
+      (window as unknown as { __popMotion: { rises: number; popMoves: number } }).__popMotion.rises = 0;
+    });
     await page.locator("#flt").click();
     await change();
     await expect(rows(page).first()).toBeVisible();
-    expect(await rising()).toBe(0);
+    expect((await readLog()).rises).toBe(0);
   }
 });
 
@@ -371,13 +411,17 @@ test("no row rises after the empty state's button", async ({ page }) => {
   await page.locator("#bell").click();
   await page.locator(".logo").click();
   await expect(page.locator("#app")).toHaveAttribute("data-enter", "");
+  await page.evaluate(() => {
+    (window as unknown as { __emptyRises: number }).__emptyRises = 0;
+    document.addEventListener("animationstart", (event) => {
+      if (event.animationName === "rise") {
+        (window as unknown as { __emptyRises: number }).__emptyRises += 1;
+      }
+    });
+  });
   await page.locator(".state .btn").click();
   await expect(rows(page).first()).toBeVisible();
-  expect(
-    await page.evaluate(
-      () => document.getAnimations().filter((a) => (a as CSSAnimation).animationName === "rise").length,
-    ),
-  ).toBe(0);
+  expect(await page.evaluate(() => (window as unknown as { __emptyRises: number }).__emptyRises)).toBe(0);
 });
 
 async function openPreview(page: Page) {

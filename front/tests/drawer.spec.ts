@@ -16,12 +16,6 @@ async function openPreviewAlert(page: Page, id = "1") {
   await page.goto(`/dashboard/alerts/${id}`);
 }
 
-async function hasRunningTransition(page: Page, selector: string) {
-  return page.locator(selector).evaluate((el) =>
-    el.getAnimations().some((anim) => anim.playState === "running"),
-  );
-}
-
 test.beforeEach(async ({ page, baseURL }) => {
   await blockOutside(page, baseURL!);
 });
@@ -267,21 +261,42 @@ test("motion enabled: drawer and scrim run transitions on open, close, and save"
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await enterDemo(page, "delegate");
   await page.locator("#c1").click();
+  await expect(page.locator("#b-act")).toBeVisible();
 
+  await page.evaluate(() => {
+    const log = { dr: 0, scrim: 0 };
+    (window as unknown as { __drawerMoves: typeof log }).__drawerMoves = log;
+    const record = (event: Event) => {
+      const id = (event.target as HTMLElement | null)?.id;
+      if (id === "dr") log.dr += 1;
+      if (id === "scrim") log.scrim += 1;
+    };
+    document.addEventListener("transitionrun", record);
+    document.addEventListener("transitionstart", record);
+  });
+  const reset = () =>
+    page.evaluate(() => {
+      const m = (window as unknown as { __drawerMoves: { dr: number; scrim: number } }).__drawerMoves;
+      m.dr = 0;
+      m.scrim = 0;
+    });
+  const read = () =>
+    page.evaluate(() => (window as unknown as { __drawerMoves: { dr: number; scrim: number } }).__drawerMoves);
+
+  await reset();
   await page.locator("#b-act").click();
-  expect(await hasRunningTransition(page, "#dr")).toBe(true);
-  expect(await hasRunningTransition(page, "#scrim")).toBe(true);
+  await expect.poll(() => read().then((m) => m.dr > 0 && m.scrim > 0)).toBe(true);
 
+  await reset();
   await page.keyboard.press("Escape");
-  expect(await hasRunningTransition(page, "#dr")).toBe(true);
-  expect(await hasRunningTransition(page, "#scrim")).toBe(true);
+  await expect.poll(() => read().then((m) => m.dr > 0 && m.scrim > 0)).toBe(true);
 
   await page.locator("#b-act").click();
   await expect(page.locator("#dr")).toHaveClass(/\bopen\b/);
+  await reset();
   await page.locator('.dr .form button[type="submit"]').click();
   await expect(page).toHaveURL(/\/dashboard$/);
-  expect(await hasRunningTransition(page, "#dr")).toBe(true);
-  expect(await hasRunningTransition(page, "#scrim")).toBe(true);
+  await expect.poll(() => read().then((m) => m.dr > 0 && m.scrim > 0)).toBe(true);
 });
 
 test("saving keeps submitted form rendered while closing, and next open of same alert starts fresh", async ({

@@ -519,11 +519,18 @@ test("camera and shading animate with motion on and jump immediately with reduce
     .evaluate((el) => getComputedStyle(el).transitionDuration);
   expect(camDuration).not.toBe("0s");
   expect(pathDuration).not.toBe("0s");
+  await pageMotion.evaluate(() => {
+    (window as unknown as { __camMoved: number }).__camMoved = 0;
+    document.getElementById("cam")?.addEventListener("transitionstart", (event) => {
+      if (event.propertyName === "transform") {
+        (window as unknown as { __camMoved: number }).__camMoved += 1;
+      }
+    });
+  });
   await pageMotion.locator(".rl button", { hasText: "Sud" }).click();
-  const running = await pageMotion.evaluate(
-    () => document.getAnimations().filter((a) => (a as CSSTransition).transitionProperty === "transform").length,
-  );
-  expect(running).toBeGreaterThan(0);
+  await expect
+    .poll(() => pageMotion.evaluate(() => (window as unknown as { __camMoved: number }).__camMoved))
+    .toBeGreaterThan(0);
   await ctxMotion.close();
 
   // Reduced motion jumps directly

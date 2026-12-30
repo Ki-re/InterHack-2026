@@ -216,29 +216,65 @@ test("with motion, opening sets fwd and draws the line; back link and header log
 }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await enterDemo(page, "delegate");
-  const root = page.locator("html");
+  await page.evaluate(() => {
+    const log = { dirs: [] as string[], mors: [] as string[], enters: [] as string[], draws: 0 };
+    (window as unknown as { __motionLog: typeof log }).__motionLog = log;
+    const captureHtml = () => {
+      const root = document.documentElement;
+      const dir = root.getAttribute("data-dir");
+      if (dir) log.dirs.push(dir);
+      if (root.classList.contains("mor") && dir) log.mors.push(dir);
+    };
+    new MutationObserver(captureHtml).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-dir", "class"],
+    });
+    const app = document.getElementById("app")!;
+    new MutationObserver(() => {
+      if (app.hasAttribute("data-enter")) log.enters.push(app.getAttribute("data-enter") ?? "");
+    }).observe(app, { attributes: true, attributeFilter: ["data-enter"] });
+    document.addEventListener("animationstart", (event) => {
+      if (event.animationName === "draw") log.draws += 1;
+    });
+  });
 
+  const resetLog = () =>
+    page.evaluate(() => {
+      const log = (window as unknown as { __motionLog: { dirs: string[]; mors: string[]; enters: string[]; draws: number } }).__motionLog;
+      log.dirs = [];
+      log.mors = [];
+      log.enters = [];
+      log.draws = 0;
+    });
+  const readLog = () =>
+    page.evaluate(
+      () => (window as unknown as { __motionLog: { dirs: string[]; mors: string[]; enters: string[]; draws: number } }).__motionLog,
+    );
+
+  await resetLog();
   await page.locator("#c1").click();
   await expect(page).toHaveURL(/\/dashboard\/alerts\/1$/);
-  await expect(root).toHaveAttribute("data-dir", "fwd");
-  await expect(root).toHaveClass(/\bmor\b/);
-  await expect(page.locator("#app")).toHaveAttribute("data-enter", "");
-  const draws = await page.evaluate(
-    () => document.getAnimations().filter((a) => (a as CSSAnimation).animationName === "draw").length,
-  );
-  expect(draws).toBe(2);
+  await expect.poll(() => readLog().then((l) => l.draws)).toBe(2);
+  const openLog = await readLog();
+  expect(openLog.dirs).toContain("fwd");
+  expect(openLog.mors).toContain("fwd");
+  expect(openLog.enters).toContain("");
 
+  await resetLog();
   await page.locator(".det .back").click();
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(root).toHaveAttribute("data-dir", "back");
-  await expect(root).toHaveClass(/\bmor\b/);
+  const backLog = await readLog();
+  expect(backLog.dirs).toContain("back");
+  expect(backLog.mors).toContain("back");
   await expect(page.locator("#c1")).toBeFocused();
 
   await page.locator("#c1").click();
   await expect(page).toHaveURL(/\/dashboard\/alerts\/1$/);
+  await resetLog();
   await page.locator(".logo").click();
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(root).toHaveAttribute("data-dir", "back");
-  await expect(root).toHaveClass(/\bmor\b/);
+  const logoLog = await readLog();
+  expect(logoLog.dirs).toContain("back");
+  expect(logoLog.mors).toContain("back");
   await expect(page.locator("#c1")).toBeFocused();
 });
