@@ -515,7 +515,7 @@ test("assistant page shares conversation and mute state with the drawer, and lin
   await expect(page.locator("#aplay")).toHaveText("Escoltar resposta");
 
   // "Veure alerta" goes to alert detail and missing alert shows alert_missing state.
-  await page.locator('.asc .chh a.btn[href="/dashboard/alerts/1"]').click();
+  await page.locator('.asc .chh a.btn[href="/dashboard/alerts/1?demo=delegate"]').click();
   await expect(page).toHaveURL(/\/dashboard\/alerts\/1$/);
 
   await page.goto("/assistant/9999");

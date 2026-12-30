@@ -90,7 +90,10 @@ test("which sentence, in which words", () => {
     [{ ...demo, expected: 4 }, "ui.why.due"],
     [alert, "ui.real.say_late"],
     [{ ...alert, expected: 4 }, "ui.real.say_due"],
-    [{ ...alert, lastOrder: null }, "ui.real.no_dates"],
+    [{ ...alert, lastOrder: null }, "ui.real.no_last_late"],
+    [{ ...alert, lastOrder: null, expected: 4 }, "ui.real.no_last_due"],
+    [{ ...alert, expected: null }, "ui.real.no_expected"],
+    [{ ...alert, lastOrder: null, expected: null }, "ui.real.no_dates"],
   ];
   for (const [a, key] of cases) expect(why(a).key).toBe(key);
 

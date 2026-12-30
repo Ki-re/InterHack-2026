@@ -62,7 +62,7 @@ test("a delegate demo has the delegate's name, the bell and the demo's promise i
 
   await expect(html(page)).toHaveClass(/\bapp\b/);
   await expect(page.locator(".hd .role")).toHaveText(/^Delegat /);
-  await expect(bell(page)).toHaveAttribute("href", "/assistant");
+  await expect(bell(page)).toHaveAttribute("href", "/assistant?demo=delegate");
   await expect(bell(page).locator(".dot")).toHaveText("3");
   await expect(page).toHaveTitle("Alertes, KeepInibsa");
   // the new screen takes the focus
