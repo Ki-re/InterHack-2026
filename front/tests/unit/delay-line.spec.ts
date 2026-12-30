@@ -97,10 +97,10 @@ test("DelayLine renders segments, points and accessible role", () => {
 
 test("lateLine uses Data date when referenceDate differs from visitor calendar day across ca, es, and en", () => {
   const stale = new Date(2025, 11, 29, 12);
-  for (const [lang, expectedLabel] of [
-    ["ca", "Data de les dades"],
-    ["es", "Fecha de los datos"],
-    ["en", "Data date"],
+  for (const [lang, expectedLabel, spoken] of [
+    ["ca", "Data de les dades", "En la data de les dades, "],
+    ["es", "Fecha de los datos", "En la fecha de los datos, "],
+    ["en", "Data date", "On the date of the data, "],
   ] as const) {
     const sp = { ...speaker(lang), today: stale };
     const props = lateLine(
@@ -109,7 +109,7 @@ test("lateLine uses Data date when referenceDate differs from visitor calendar d
       { referenceDate: stale },
     )!;
     expect(props.points[props.points.length - 1].title).toBe(expectedLabel);
-    expect(props.ariaLabel).toContain(expectedLabel);
+    expect(props.ariaLabel).toContain(spoken);
   }
 
   // When referenceDate is omitted (demo) or matches visitor day, keep "Today" label
