@@ -1,6 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
+import { mockApi } from "./support/api";
+import { seedSession, SESSION_KEY } from "./support/flows";
+
 function trackTraffic(page: Page, baseURL: string) {
   const api: string[] = [];
   const otherOutside: string[] = [];
@@ -10,9 +13,7 @@ function trackTraffic(page: Page, baseURL: string) {
     if (url.startsWith(`${origin}/api/`)) {
       api.push(`${req.method()} ${url}`);
     } else if (!url.startsWith(origin)) {
-      if (!/^https:\/\/(github\.com\/[^/]+\.png|avatars\.githubusercontent\.com\/)/.test(url)) {
-        otherOutside.push(`${req.method()} ${url}`);
-      }
+      otherOutside.push(`${req.method()} ${url}`);
     }
   });
   return { api, otherOutside };
@@ -210,7 +211,7 @@ for (const [width, height] of [
   });
 }
 
-test("passes axe at 1366x650 and 390x844, keyboard reaches four sections and player, and keeps locked strings", async ({
+test("passes axe at 1366x650 and 390x844 on all sections and open chooser, keyboard reaches sections and player", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -238,9 +239,361 @@ test("passes axe at 1366x650 and 390x844, keyboard reaches four sections and pla
     await expect(page.locator(id)).toBeFocused();
   }
 
+  await page.locator("#hroles").click();
+  await expect(page.locator("#roles")).toHaveClass(/\bopen\b/);
+  expect((await new AxeBuilder({ page }).include("#roles").analyze()).violations).toEqual([]);
+
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#roles")).not.toHaveClass(/\bopen\b/);
   expect(
     (await new AxeBuilder({ page }).disableRules(["label-content-name-mismatch"]).analyze()).violations,
   ).toEqual([]);
   expect((await new AxeBuilder({ page }).include("main").analyze()).violations).toEqual([]);
+
+  await page.locator("#hroles").click();
+  await expect(page.locator("#roles")).toHaveClass(/\bopen\b/);
+  expect((await new AxeBuilder({ page }).include("#roles").analyze()).violations).toEqual([]);
+});
+
+test("models accordion keeps one panel open and switches synced clinic examples without outside traffic", async ({
+  page,
+  baseURL,
+}) => {
+  const { api, otherOutside } = trackTraffic(page, baseURL!);
+  await page.goto("/#models");
+
+  // Always one expanded: starts on question 0
+  await expect(page.locator("#md0")).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#md1")).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#md2")).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator('#st3 .lay[data-m="0"]')).not.toHaveClass(/\boff\b/);
+  await expect(page.locator('#st3 .lay[data-m="0"]')).toContainText("Clínica Demo 001 - Est");
+
+  // Clicking the already open question leaves it open
+  await page.locator("#md0").click();
+  await expect(page.locator("#md0")).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator('#st3 .lay[data-m="0"]')).not.toHaveClass(/\boff\b/);
+
+  // Clicking question 1 expands mp1 and reveals example for alert id "5" (Clínica Demo 006 - Est)
+  await page.locator("#md1").click();
+  await expect(page.locator("#md0")).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#md1")).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#md2")).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator('#st3 .lay[data-m="1"]')).not.toHaveClass(/\boff\b/);
+  await expect(page.locator('#st3 .lay[data-m="1"]')).toContainText("Clínica Demo 006 - Est");
+
+  // Clicking question 2 expands mp2 and reveals example for alert id "8" (Clínica Demo 007 - Est)
+  await page.locator("#md2").click();
+  await expect(page.locator("#md1")).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#md2")).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator('#st3 .lay[data-m="2"]')).not.toHaveClass(/\boff\b/);
+  await expect(page.locator('#st3 .lay[data-m="2"]')).toContainText("Clínica Demo 007 - Est");
+
+  expect(api).toEqual([]);
+  expect(otherOutside).toEqual([]);
+});
+
+test("team vertical tablist supports arrows/Home/End, bundled portraits, safe links, separated tech bar, and locked translations", async ({
+  page,
+  baseURL,
+}) => {
+  const { api, otherOutside } = trackTraffic(page, baseURL!);
+  await page.goto("/#team");
+
+  const tablist = page.locator('#s4 [role="tablist"]');
+  await expect(tablist).toHaveAttribute("aria-orientation", "vertical");
+
+  // Initial state: tm0 selected with tabIndex 0, tm1/tm2 with -1
+  await expect(page.locator("#tm0")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#tm0")).toHaveAttribute("tabindex", "0");
+  await expect(page.locator("#tm1")).toHaveAttribute("tabindex", "-1");
+  await expect(page.locator("#tp0")).toHaveClass(/\bon\b/);
+  await expect(page.locator("#tp1")).not.toHaveClass(/\bon\b/);
+
+  // Bundled portraits loaded from same origin (no external requests)
+  const imgStates = await page.locator("#s4 .av img").evaluateAll((imgs) =>
+    imgs.map((img) => ({
+      src: (img as HTMLImageElement).src,
+      complete: (img as HTMLImageElement).complete,
+      naturalWidth: (img as HTMLImageElement).naturalWidth,
+      alt: (img as HTMLImageElement).alt,
+    })),
+  );
+  const origin = new URL(baseURL!).origin;
+  expect(imgStates).toHaveLength(3);
+  for (const state of imgStates) {
+    expect(state.src.startsWith(origin) || state.src.startsWith("data:image/")).toBe(true);
+    expect(state.complete && state.naturalWidth > 0).toBe(true);
+    expect(state.alt).toBe("");
+  }
+
+  // Fallback initials appear if a portrait image errors
+  await page.locator("#s4 .av img").first().dispatchEvent("error");
+  await expect(page.locator("#s4 .av i").first()).toHaveText("EB");
+
+  // Safe external links
+  for (const link of await page.locator('#s4 a[target="_blank"]').all()) {
+    await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  }
+
+  // Keyboard navigation across vertical tablist
+  await page.locator("#tm0").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator("#tm1")).toBeFocused();
+  await expect(page.locator("#tm1")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#tm1")).toHaveAttribute("tabindex", "0");
+  await expect(page.locator("#tm0")).toHaveAttribute("tabindex", "-1");
+  await expect(page.locator("#tp1")).toHaveClass(/\bon\b/);
+  await expect(page.locator("#tp1")).toContainText("@Yearsuck");
+
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#tm2")).toBeFocused();
+  await expect(page.locator("#tp2")).toHaveClass(/\bon\b/);
+  await expect(page.locator("#tp2")).toContainText("@Alvaroost8");
+
+  await page.keyboard.press("ArrowUp");
+  await expect(page.locator("#tm1")).toBeFocused();
+
+  await page.keyboard.press("Home");
+  await expect(page.locator("#tm0")).toBeFocused();
+  await expect(page.locator("#tp0")).toContainText("@Ki-re");
+
+  await page.keyboard.press("End");
+  await expect(page.locator("#tm2")).toBeFocused();
+
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator("#tm1")).toBeFocused();
+
+  // Separated tech bar and locked strings across CA, ES, EN
+  const techText =
+    "React, Vite, TypeScript, Tailwind, shadcn/ui, FastAPI, SQLite, Docker, PyTorch, Gemini, ElevenLabs, AssemblyAI.";
+  await expect(page.locator("#s4 .end .stk")).toContainText(techText);
+
+  const expectedByLang = [
+    {
+      btn: "#lang0",
+      award: "1r Premi — Repte INIBSA",
+      event: "Projecte creat per a InterHack-2026 amb el repte Smart Demand Signals d’INIBSA.",
+      roles: [
+        "Core Full Stack Engineer",
+        "DevOps & Frontend Engineer",
+        "Lead Machine Learning Engineer",
+      ],
+    },
+    {
+      btn: "#lang1",
+      award: "1er Premio — Reto INIBSA",
+      event: "Proyecto creado para InterHack-2026 con el reto Smart Demand Signals de INIBSA.",
+      roles: [
+        "Core Full Stack Engineer",
+        "DevOps & Frontend Engineer",
+        "Lead Machine Learning Engineer",
+      ],
+    },
+    {
+      btn: "#lang2",
+      award: "1st Place — INIBSA Challenge",
+      event: "Project created for InterHack-2026 with INIBSA’s Smart Demand Signals challenge.",
+      roles: [
+        "Core Full Stack Engineer",
+        "DevOps & Frontend Engineer",
+        "Lead Machine Learning Engineer",
+      ],
+    },
+  ] as const;
+
+  for (const item of expectedByLang) {
+    await page.locator(item.btn).click();
+    await expect(page.locator("#s4 h2")).toContainText(item.award);
+    await expect(page.locator("#s4 h2")).toContainText("Best Use of ElevenLabs — MLH");
+    await expect(page.locator("#s4 > div").first()).toContainText(item.event);
+    await expect(page.locator("#tm0")).toContainText(item.roles[0]);
+    await expect(page.locator("#tm1")).toContainText(item.roles[1]);
+    await expect(page.locator("#tm2")).toContainText(item.roles[2]);
+    await expect(page.locator("#s4 .end .stk")).toContainText(techText);
+  }
+
+  expect(api).toEqual([]);
+  expect(otherOutside).toEqual([]);
+});
+
+test("chooser opens without view transition or scroll rebuild, traps focus/inert, restores opener focus on Escape/Close/Back, and respects reduced motion", async ({
+  page,
+  baseURL,
+}) => {
+  const { api, otherOutside } = trackTraffic(page, baseURL!);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => {
+    (window as unknown as { __vtCalls: number }).__vtCalls = 0;
+    const orig = document.startViewTransition;
+    if (orig) {
+      document.startViewTransition = function (...args: Parameters<Document["startViewTransition"]>) {
+        (window as unknown as { __vtCalls: number }).__vtCalls += 1;
+        return orig.apply(this, args);
+      };
+    }
+  });
+
+  await page.goto("/");
+  await expect
+    .poll(() => page.locator("#s1").evaluate((el) => el instanceof HTMLElement))
+    .toBe(true);
+  await page.evaluate(() => {
+    (window as unknown as { __s1El: Element | null }).__s1El = document.querySelector("#s1");
+  });
+
+  // Under motion, .ro slides have transition enabled (450ms)
+  const motionDur = await page.locator("#ro0").evaluate((el) => getComputedStyle(el).transitionDuration);
+  expect(motionDur).not.toBe("0s");
+
+  // Scroll to section 1 CTA (#sroles), open chooser -> preserves scroll, same #s1 node, 0 view transitions
+  await page.locator("#sroles").scrollIntoViewIfNeeded();
+  const scrollBefore = await page.evaluate(() => window.scrollY);
+  await page.locator("#sroles").click();
+
+  await expect(page).toHaveURL(/\/demo$/);
+  await expect(page.locator("#roles")).toHaveClass(/\bopen\b/);
+  await expect(page.locator("#ro0")).toBeFocused();
+  expect(await page.evaluate(() => (window as unknown as { __vtCalls: number }).__vtCalls)).toBe(0);
+  expect(await page.evaluate(() => document.querySelector("#s1") === (window as unknown as { __s1El: Element | null }).__s1El)).toBe(true);
+
+  // Page behind is inert and excluded from Chromium's active accessibility tree
+  const behindInert = await page.locator("#s1").evaluate((el) => el.closest("[inert]") !== null);
+  expect(behindInert).toBe(true);
+  const cdp = await page.context().newCDPSession(page);
+  const ax = await cdp.send("Accessibility.getFullAXTree");
+  const activeNames = ax.nodes
+    .filter((node) => !node.ignored && node.name?.value)
+    .map((node) => String(node.name?.value));
+  expect(activeNames.some((n) => n.includes("Tria un perfil"))).toBe(true);
+  expect(activeNames.some((n) => n.includes("InterHack-2026") || n.includes("Tres preguntes"))).toBe(false);
+  await cdp.detach();
+
+  // Tab trap cycles strictly within #roles
+  const focusedIds: string[] = [];
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press("Tab");
+    focusedIds.push(await page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName || ""));
+    expect(await page.evaluate(() => document.activeElement?.closest("#roles") !== null)).toBe(true);
+  }
+  await page.keyboard.press("Shift+Tab");
+  expect(await page.evaluate(() => document.activeElement?.closest("#roles") !== null)).toBe(true);
+
+  // Escape closes chooser (replaces to /), preserves scroll, restores focus to #sroles
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator("#roles")).not.toHaveClass(/\bopen\b/);
+  await expect(page.locator("#sroles")).toBeFocused();
+  const scrollAfter = await page.evaluate(() => window.scrollY);
+  expect(Math.abs(scrollAfter - scrollBefore)).toBeLessThan(10);
+
+  // Open from #eroles, close with X button -> restores focus to #eroles
+  await page.locator("#eroles").scrollIntoViewIfNeeded();
+  await page.locator("#eroles").click();
+  await expect(page.locator("#ro0")).toBeFocused();
+  await page.locator("#roles .rtop button").click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator("#eroles")).toBeFocused();
+
+  // Open from #hroles, close via browser Back
+  await page.locator("#hroles").click();
+  await expect(page).toHaveURL(/\/demo$/);
+  await expect(page.locator("#ro0")).toBeFocused();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator("#roles")).not.toHaveClass(/\bopen\b/);
+
+  // Reduced motion disables chooser transition duration
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const reducedDur = await page.locator("#ro0").evaluate((el) => getComputedStyle(el).transitionDuration);
+  expect(reducedDur).toBe("0s");
+
+  // Compact mobile viewports (360x640, 844x390) show chooser controls without cutoff or horizontal overflow
+  for (const [width, height] of [
+    [360, 640],
+    [844, 390],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/demo");
+    await expect(page.locator("#roles")).toHaveClass(/\bopen\b/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.locator("#ro0 .btn").scrollIntoViewIfNeeded();
+    await expect(page.locator("#ro0 .btn")).toBeVisible();
+    await page.locator("#ro1 .btn").scrollIntoViewIfNeeded();
+    await expect(page.locator("#ro1 .btn")).toBeVisible();
+  }
+
+  expect(api).toEqual([]);
+  expect(otherOutside).toEqual([]);
+});
+
+test("chooser enters delegate (4/6/13/1) and regional demos, resets on Back to /demo, and leaves stored session untouched", async ({
+  page,
+  baseURL,
+}) => {
+  const { api, otherOutside } = trackTraffic(page, baseURL!);
+  await page.goto("/demo");
+  expect(await page.evaluate((key) => localStorage.getItem(key), SESSION_KEY)).toBeNull();
+
+  // Enter as delegate -> counts 4, 6, 13, 1
+  await page.locator("#ro0").click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.locator("#t-now")).toContainText("4");
+  await expect(page.locator("#t-rest")).toContainText("6");
+  await expect(page.locator("#t-attended")).toContainText("13");
+  await expect(page.locator("#t-dismissed")).toContainText("1");
+
+  // Mutate an alert in demo memory, verify count drops to 3, go back to /demo, re-enter -> resets to 4, 6, 13, 1
+  await page.locator(".row a").first().click();
+  await expect(page).toHaveURL(/\/dashboard\/alerts\//);
+  await page.locator("#b-act").click();
+  await page.locator('.dr.open form button[type="submit"]').click();
+  await expect(page.locator("#toast.open")).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.locator("#t-now")).toContainText("3");
+
+  await page.goto("/demo");
+  await page.locator("#ro0").click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.locator("#t-now")).toContainText("4");
+  await expect(page.locator("#t-rest")).toContainText("6");
+  await expect(page.locator("#t-attended")).toContainText("13");
+  await expect(page.locator("#t-dismissed")).toContainText("1");
+
+  // Back to /demo and enter as regional manager
+  await page.goto("/demo");
+  await page.locator("#ro1").click();
+  await expect(page).toHaveURL(/\/regional-dashboard$/);
+  expect(await page.evaluate((key) => localStorage.getItem(key), SESSION_KEY)).toBeNull();
+
+  expect(api).toEqual([]);
+  expect(otherOutside).toEqual([]);
+});
+
+test("signed-in visitor clicking landing CTA goes straight to their dashboard instead of chooser", async ({
+  page,
+  baseURL,
+}) => {
+  await mockApi(page, baseURL!);
+  await seedSession(page, "sales_delegate");
+  await page.goto("/");
+
+  await page.locator("#hroles").click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.locator("#roles")).toHaveCount(0);
+
+  // Switch to regional manager session
+  await page.evaluate((key) => {
+    const raw = localStorage.getItem(key);
+    if (!raw) throw new Error("Missing seeded session");
+    const parsed = JSON.parse(raw);
+    parsed.user.role = "regional_manager";
+    localStorage.setItem(key, JSON.stringify(parsed));
+  }, SESSION_KEY);
+  await page.goto("/");
+
+  await page.locator("#eroles").scrollIntoViewIfNeeded();
+  await page.locator("#eroles").click();
+  await expect(page).toHaveURL(/\/regional-dashboard$/);
 });

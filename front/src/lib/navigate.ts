@@ -82,7 +82,8 @@ export function useGo() {
       root.dataset.dir = dir ?? direction(pathname, path);
       const motion = root.classList.contains("motion");
       root.classList.toggle("mor", motion && morphs(pathname, path));
-      void navigate(to, { replace, viewTransition: transitions(replace, motion) });
+      const viewTransition = transitions(replace, motion) && entrance(pathname, path) !== null;
+      void navigate(to, { replace, viewTransition });
     },
     [navigate],
   );

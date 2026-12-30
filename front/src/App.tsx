@@ -24,7 +24,6 @@ import { watchHistory } from "@/lib/navigate";
 import { AlertDetail } from "@/pages/AlertDetail";
 import { AlertList, type ListMemory } from "@/pages/AlertList";
 import { Assistant } from "@/pages/Assistant";
-import { DemoStub } from "@/pages/DemoStub";
 import { Landing } from "@/pages/Landing";
 import { Login } from "@/pages/Login";
 import { Regional, RegionalMapView } from "@/pages/Regional";
@@ -44,8 +43,10 @@ const router = createBrowserRouter(
         </LanguageProvider>
       }
     >
-      <Route path="/" element={<Landing />} />
-      <Route path="/demo" element={<DemoStub />} />
+      <Route element={<Landing />}>
+        <Route path="/" element={null} />
+        <Route path="/demo" element={null} />
+      </Route>
       <Route
         path="/login"
         element={

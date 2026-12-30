@@ -5,6 +5,6 @@ export const BUTTON = { delegate: "Delegat de vendes", regional: "Direcció regi
 
 export async function enterDemo(page: Page, role: keyof typeof BUTTON) {
   await page.goto("/demo");
-  await page.getByRole("button", { name: BUTTON[role] }).click();
+  await page.getByRole("button", { name: BUTTON[role] }).locator(".btn").click();
   await expect(page.locator(".demo")).toBeVisible();
 }

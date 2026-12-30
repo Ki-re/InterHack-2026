@@ -60,6 +60,10 @@ test("a visitor uses the demo in both roles: nothing is sent, only the language 
     }),
   );
 
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  expect(sent).toEqual([]);
+
   for (const role of ["delegate", "regional"] as const) {
     await enter(page, role);
     for (const path of Object.values(HOME)) {
@@ -74,9 +78,7 @@ test("a visitor uses the demo in both roles: nothing is sent, only the language 
     expect(sent).toEqual([]);
 
     await leave(page);
-    // the old landing page asks GitHub for its pictures until T23
     await page.waitForLoadState("networkidle");
-    sent.length = 0;
     await page.goto(HOME[role]);
     await expect(page).toHaveURL(/\/demo$/);
     expect(sent).toEqual([]);
@@ -114,7 +116,7 @@ for (const [language, title] of [
     await watch(page, baseURL!);
     await page.addInitScript((value) => localStorage.setItem("app_lang", value), language);
     await page.goto("/demo");
-    await page.getByRole("button").first().click();
+    await page.locator("#ro0").click();
     await page.locator("#bell").click(); // the notices
     await expect(page.getByText(title, { exact: true })).toBeVisible();
   });

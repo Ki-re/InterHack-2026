@@ -1,3 +1,5 @@
+import type { MouseEvent } from "react";
+
 import { LanguageSwitcher } from "@/components/ui/language-switcher";
 import { Logo } from "@/components/ui/logo";
 import { useTranslation } from "@/contexts/LanguageContext";
@@ -17,7 +19,7 @@ export function LandingHeader({
 }: {
   activeSection: number;
   onSelectSection: (index: number) => void;
-  onEnterDemo: () => void;
+  onEnterDemo: (event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const { t } = useTranslation();
 

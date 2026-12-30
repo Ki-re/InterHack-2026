@@ -1,3 +1,5 @@
+import type { MouseEvent } from "react";
+
 import { DelayLine, lateLine } from "@/components/ui/delay-line";
 import { useTranslation } from "@/contexts/LanguageContext";
 import type { Alert } from "@/domain/types";
@@ -13,7 +15,7 @@ export function Hero({
 }: {
   heroAlert: Alert;
   today: Date;
-  onEnterDemo: () => void;
+  onEnterDemo: (event: MouseEvent<HTMLButtonElement>) => void;
   onNext: (targetIndex: number) => void;
 }) {
   const { t, language } = useTranslation();
