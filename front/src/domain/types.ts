@@ -60,7 +60,13 @@ export type Kpis = {
 
 export type Manager = { id: string; name: string; zone: Zone };
 export type Delegate = { id: string; name: string; managerId: string };
-export type Org = { zones: Zone[]; managers: Manager[]; delegates: Delegate[] };
+export type ClientRef = { id: string; name: string; delegateId: string; value: Alert["value"] };
+export type Org = {
+  zones: Zone[];
+  managers: Manager[];
+  delegates: Delegate[];
+  clients?: readonly ClientRef[];
+};
 
 /** Demo notices are sentences; signed-in ones carry the server's text. */
 export type Notice = {

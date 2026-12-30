@@ -1,6 +1,7 @@
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Outlet, useLocation, useOutletContext } from "react-router-dom";
 
+import { RegionalMap } from "@/components/regional/Map";
 import { Panel } from "@/components/regional/Panel";
 import {
   RegionalError,
@@ -252,16 +253,10 @@ export function Regional() {
   return <Outlet context={context} />;
 }
 
-const LazyRegionalMap = lazy(() =>
-  import("@/components/regional/Map").then((mod) => ({ default: mod.RegionalMap })),
-);
-
 export function RegionalMapView() {
   return (
     <>
-      <Suspense fallback={<div className="mapw" />}>
-        <LazyRegionalMap />
-      </Suspense>
+      <RegionalMap />
       <section className="pn" id="pn">
         <Panel />
       </section>

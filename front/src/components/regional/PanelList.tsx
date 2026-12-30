@@ -16,6 +16,7 @@ import { type MetricKey, useRegional } from "@/pages/Regional";
 import { useWorkspace } from "@/workspace/WorkspaceContext";
 
 import { compareMetricValues, formatMetric, metricStatus, metricValue } from "./metrics";
+import { delegateClients } from "./tableRows";
 
 function metricLabel(metric: MetricKey, t: (key: string) => string): string {
   if (metric === "score") return t("ui.reg.index100");
@@ -127,19 +128,8 @@ export function PanelList({ kpis, levelAlerts }: { kpis: Kpis; levelAlerts: Aler
   let body: React.ReactNode = null;
 
   if (delegate) {
-    const byClinic = new Map<string, Alert[]>();
-    for (const alert of levelAlerts) {
-      const group = byClinic.get(alert.clinicId);
-      if (group) group.push(alert);
-      else byClinic.set(alert.clinicId, [alert]);
-    }
     const clients = sortByMetric(
-      [...byClinic.values()].map((list) => ({
-        id: list[0].clinicId,
-        name: list[0].clinicName,
-        value: list[0].value,
-        alerts: list,
-      })),
+      delegateClients(delegate, levelAlerts, org),
       (c) => computeKpis(c.alerts, "client"),
       metric,
     );
@@ -165,11 +155,11 @@ export function PanelList({ kpis, levelAlerts }: { kpis: Kpis; levelAlerts: Aler
               </summary>
               <dl className="mini">
                 {[
-                  [t("ui.metric.index"), ck.score],
+                  [t("ui.metric.index"), ck.total > 0 ? ck.score : "—"],
                   [t("regional_dashboard.kpis.pending"), ck.pending],
                   [t("regional_dashboard.kpis.high_risk"), ck.high],
                   [t("regional_dashboard.clients.alerts"), ck.total],
-                  [t("ui.reg.avg_churn"), `${ck.churn}%`],
+                  [t("ui.reg.avg_churn"), ck.total > 0 ? `${ck.churn}%` : "—"],
                   [t("dashboard.table.cols.value"), t(`customer_value.${c.value}`)],
                 ].map(([dt, dd]) => (
                   <div key={String(dt)}>

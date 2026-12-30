@@ -18,8 +18,18 @@ import { useWorkspace } from "@/workspace/WorkspaceContext";
 /** Notifications list (`/assistant`) and per-alert assistant conversation (`/assistant/:alertId`). */
 export function Assistant() {
   const { alertId } = useParams();
-  const { alerts, notices, noticesLoaded, delegateId, today, state, retry, markRead, markAllRead } =
-    useWorkspace();
+  const {
+    alerts,
+    notices,
+    noticesLoaded,
+    noticesError,
+    delegateId,
+    today,
+    state,
+    retry,
+    markRead,
+    markAllRead,
+  } = useWorkspace();
   const { t, language } = useTranslation();
   const go = useGo();
   const goClick = useGoClick();
@@ -95,7 +105,7 @@ export function Assistant() {
     );
   }
 
-  const errored = state === "error";
+  const errored = state === "error" || (Boolean(delegateId) && noticesError);
   const waiting = !errored && (state === "loading" || (Boolean(delegateId) && !noticesLoaded));
   const empty = !errored && !waiting && notices.length === 0;
   const hasUnread = !errored && !waiting && notices.some((n) => n.unread);

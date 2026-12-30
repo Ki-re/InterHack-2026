@@ -2,6 +2,7 @@ import { Fragment, useLayoutEffect, useRef } from "react";
 
 import { useTranslation } from "@/contexts/LanguageContext";
 import { QUESTIONS, demoAnswer } from "@/demo/assistant";
+import { formatDay } from "@/domain/dates";
 import { text, type Speaker } from "@/domain/sentences";
 import type { Alert, Sentence } from "@/domain/types";
 import { cn } from "@/lib/utils";
@@ -29,7 +30,7 @@ function answerParagraphs(
       group.map((sentence) => text(sentence, speaker)).join(" "),
     );
   }
-  const { t } = speaker;
+  const { t, today, language } = speaker;
   const low = (key: string) => t(key).toLowerCase();
   const questionText = typeof question === "number" ? t(QUESTIONS[question].key) : question;
   const paragraphs: Sentence[][] = [
@@ -50,6 +51,14 @@ function answerParagraphs(
   if (alert.explanation) {
     paragraphs.push([{ key: "ai.demo_response.reason", params: { explanation: alert.explanation } }]);
   }
+  paragraphs.push([
+    alert.expected !== null
+      ? {
+          key: "ai.demo_response.next_purchase",
+          params: { date: formatDay(today, alert.expected, language) },
+        }
+      : { key: "ai.demo_response.action" },
+  ]);
   return paragraphs.map((group) => group.map((sentence) => text(sentence, speaker)).join(" "));
 }
 

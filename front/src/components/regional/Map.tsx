@@ -20,10 +20,18 @@ const REGIONS: readonly Zone[] = ["south", "canary", "east", "north", "balearic"
 const SCORE_STOPS = [55, 65, 75, 85] as const;
 const REGION_POS: Record<Zone, readonly [number, number]> = {
   north: [330, 196],
-  east: [507, 300],
-  south: [395, 365],
-  balearic: [653, 352],
+  east: [502, 265],
+  south: [382, 372],
+  balearic: [658, 368],
   canary: [115, 500],
+};
+
+const COMM_POS: Partial<Record<string, readonly [number, number]>> = {
+  "04": [653, 352],
+  "05": [115, 515],
+  "15": [476, 154],
+  "16": [418, 132],
+  "17": [420, 182],
 };
 
 function shadeStep(value: number | null, hasAlerts: boolean, metric: MetricKey, max: number, min: number) {
@@ -86,9 +94,11 @@ export function RegionalMap() {
       if (!svg) return;
       const rect = svg.getBoundingClientRect();
       const px = Math.min(rect.width / 680, rect.height / 505) || 1;
-      const compact = window.innerWidth < 641 || rect.height < 260;
-      const regSize = compact ? Math.min(14, Math.max(8, rect.height / 13)) : 19;
-      const commSize = compact ? Math.min(10.5, Math.max(6.5, rect.height / 20)) : 18;
+      const phone = window.innerWidth < 641;
+      const landscapePhone = window.innerWidth >= 641 && rect.height < 260;
+      const compact = phone || landscapePhone;
+      const regSize = landscapePhone ? Math.max(12.5, Math.min(14, rect.height / 13)) : phone ? 14 : 19;
+      const commSize = landscapePhone ? Math.max(10, Math.min(12, rect.height / 18)) : phone ? 12 : 18;
       let camK = 1;
       let tx = 0;
       let ty = 0;
@@ -232,8 +242,7 @@ export function RegionalMap() {
               communityBounds.max,
               communityBounds.min,
             );
-            const [cx, cy] =
-              code === "04" ? [653, 352] : code === "05" ? [115, 515] : SPAIN_MAP[code].c;
+            const [cx, cy] = COMM_POS[code] ?? SPAIN_MAP[code].c;
             const fontSize =
               (box.compact ? box.commSize : pickedSet.has(code) ? 24 : box.commSize) / box.camK / box.px;
 

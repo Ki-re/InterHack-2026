@@ -322,3 +322,52 @@ test("fits 360px without horizontal overflow, passes axe at 1366x650 and 390x844
   ).toBe("0s");
   await ctxReduced.close();
 });
+
+test("signed-in delegate lists clients with zero alerts as zeros or em-dash in panel and table", async ({
+  page,
+  baseURL,
+}) => {
+  await mockApi(page, baseURL!);
+  const zeroKpis = {
+    totalAlerts: 0,
+    pendingAlerts: 0,
+    attendedAlerts: 0,
+    dismissedAlerts: 0,
+    attendedRate: 0,
+    dismissalRate: 0,
+    highRiskBacklog: 0,
+    overdueFollowups: 0,
+    averageResponseHours: null,
+    executionScore: 0,
+    status: "good" as const,
+  };
+  await page.route("**/api/regional-dashboard", async (route) => {
+    const withEmpty = structuredClone(regionalResponse);
+    withEmpty.regions[0].managers[0].agents[0].clients.push({
+      id: 106,
+      name: "Clínica sense alertes 106",
+      customerValue: "low",
+      segment: "standard",
+      codCcaa: "01",
+      kpis: zeroKpis,
+      alerts: [],
+    });
+    await route.fulfill({ json: withEmpty });
+  });
+  await seedSession(page, "regional_manager");
+  await page.addInitScript(() => {
+    localStorage.setItem("app_lang", "ca");
+  });
+
+  await page.goto("/regional-dashboard?region=south&manager=11&delegate=1");
+  const panelItem = page.locator(".rl li", { hasText: "Clínica sense alertes 106" });
+  await expect(panelItem).toBeVisible();
+  await expect(panelItem.locator("summary .v")).toHaveText("—");
+  await page.locator("label:has(#m-pend)").click();
+  await expect(panelItem.locator("summary .v")).toHaveText("0");
+
+  await page.locator("#vw-table").click();
+  const row = page.locator('.tbl tbody tr[data-act="cl"]', { hasText: "Clínica sense alertes 106" });
+  await expect(row).toBeVisible();
+  await expect(row.locator("td .v")).toHaveText(["—", "0", "0", "—"]);
+});

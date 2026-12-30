@@ -23,6 +23,44 @@ type BuildArgs = {
   t: (key: string, params?: Record<string, string | number>) => string;
 };
 
+export type DelegateClientGroup = {
+  id: string;
+  name: string;
+  value: Alert["value"];
+  alerts: Alert[];
+};
+
+/** Groups a delegate's alerts by clinic and includes signed-in clients with zero alerts. */
+export function delegateClients(
+  delegate: string,
+  levelAlerts: readonly Alert[],
+  org: Org,
+): DelegateClientGroup[] {
+  const byClinic = new Map<string, DelegateClientGroup>();
+  for (const alert of levelAlerts) {
+    const group = byClinic.get(alert.clinicId);
+    if (group) group.alerts.push(alert);
+    else {
+      byClinic.set(alert.clinicId, {
+        id: alert.clinicId,
+        name: alert.clinicName,
+        value: alert.value,
+        alerts: [alert],
+      });
+    }
+  }
+  for (const client of org.clients ?? []) {
+    if (client.delegateId !== delegate || byClinic.has(client.id)) continue;
+    byClinic.set(client.id, {
+      id: client.id,
+      name: client.name,
+      value: client.value,
+      alerts: [],
+    });
+  }
+  return [...byClinic.values()];
+}
+
 /** Builds rows for the current regional drill level and compare dimension (D602-615). */
 export function buildTableRows({
   level,
@@ -40,21 +78,15 @@ export function buildTableRows({
   const { region, manager, delegate } = level;
 
   if (delegate) {
-    const byClinic = new Map<string, Alert[]>();
-    for (const alert of levelAlerts) {
-      const group = byClinic.get(alert.clinicId);
-      if (group) group.push(alert);
-      else byClinic.set(alert.clinicId, [alert]);
-    }
-    return [...byClinic.values()].map((list) => ({
-      id: list[0].clinicId,
+    return delegateClients(delegate, levelAlerts, org).map((client) => ({
+      id: client.id,
       act: "cl",
-      name: list[0].clinicName,
-      kpis: computeKpis(list, "client"),
-      prev: weekAgo(list, "client"),
-      clientAlerts: list,
-      clientValue: list[0].value,
-      onOpen: () => setOpenClient(openClient === list[0].clinicId ? null : list[0].clinicId),
+      name: client.name,
+      kpis: computeKpis(client.alerts, "client"),
+      prev: weekAgo(client.alerts, "client"),
+      clientAlerts: client.alerts,
+      clientValue: client.value,
+      onOpen: () => setOpenClient(openClient === client.id ? null : client.id),
     }));
   }
 

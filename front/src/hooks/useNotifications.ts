@@ -10,6 +10,8 @@ async function fetchNotifications(agentId: number): Promise<Notification[]> {
 /** One delegate's notices, polled. Marking as read changes memory only: nothing is sent. */
 export function useNotifications(agentId: number | null) {
   const [loaded, setLoaded] = useState<{ agentId: number; rows: Notification[] }>();
+  const [failedAgentId, setFailedAgentId] = useState<number | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
   // kept apart from the rows, so that the next poll does not undo it
   const [read, setRead] = useState<ReadonlyMap<number, string>>(new Map());
 
@@ -21,16 +23,19 @@ export function useNotifications(agentId: number | null) {
     async function load() {
       try {
         const rows = await fetchNotifications(agentId!);
-        if (!cancelled) setLoaded({ agentId: agentId!, rows });
+        if (!cancelled) {
+          setLoaded({ agentId: agentId!, rows });
+          setFailedAgentId((prev) => (prev === agentId ? null : prev));
+        }
       } catch {
-        // non-critical
+        if (!cancelled) setFailedAgentId(agentId);
       }
     }
 
     void load();
     const interval = setInterval(load, 60_000);
     return () => { cancelled = true; clearInterval(interval); };
-  }, [agentId]);
+  }, [agentId, reloadToken]);
 
   // never the previous delegate's rows
   const rows = loaded && loaded.agentId === agentId ? loaded.rows : [];
@@ -44,6 +49,11 @@ export function useNotifications(agentId: number | null) {
   const markRead = (id: number) => mark([id]);
   const markAllRead = () => mark(rows.map((n) => n.id));
   const hasLoaded = agentId !== null && loaded?.agentId === agentId;
+  const error = agentId !== null && failedAgentId === agentId && !hasLoaded;
+  const retry = () => {
+    if (agentId !== null) setFailedAgentId((prev) => (prev === agentId ? null : prev));
+    setReloadToken((count) => count + 1);
+  };
 
-  return { notifications, unreadCount, loaded: hasLoaded, markRead, markAllRead };
+  return { notifications, unreadCount, loaded: hasLoaded, error, retry, markRead, markAllRead };
 }

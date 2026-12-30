@@ -44,6 +44,7 @@ export type Workspace = Actions & {
   newDelegate?: Pick<Delegate, "name"> & { id: "new" }; // demo only, not in `org`
   notices: Notice[];
   noticesLoaded: boolean;
+  noticesError?: boolean;
   markRead: (noticeId: string) => void;
   markAllRead: () => void;
   kpis: (alerts: Alert[], of?: "client") => Kpis;

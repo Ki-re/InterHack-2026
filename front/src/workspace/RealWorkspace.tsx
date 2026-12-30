@@ -129,7 +129,14 @@ function Delegate({ leave, children }: AreaProps) {
     () => (agents.data ? delegateData(rows.data ?? [], agents.data, delegateId, now) : noData(now)),
     [agents.data, rows.data, delegateId, now],
   );
-  const { notifications, loaded: noticesLoaded, markRead, markAllRead } = useNotifications(agent?.id ?? null);
+  const {
+    notifications,
+    loaded: noticesLoaded,
+    error: noticesError,
+    retry: retryNotices,
+    markRead,
+    markAllRead,
+  } = useNotifications(agent?.id ?? null);
 
   const workspace: Workspace = {
     ...useShared(data),
@@ -144,6 +151,7 @@ function Delegate({ leave, children }: AreaProps) {
       if (agents.isError) void agents.refetch();
       // without an agent, a refetch would ask for every delegate's alerts
       if (agent && rows.isError) void rows.refetch();
+      if (agent && noticesError) retryNotices();
     },
     delegateId,
     chooseDelegate: (id) => {
@@ -152,6 +160,7 @@ function Delegate({ leave, children }: AreaProps) {
     },
     notices: toNotices(notifications, new Date()),
     noticesLoaded,
+    noticesError,
     markRead: (id) => markRead(Number(id)),
     markAllRead,
     weekAgo: () => null, // `/alerts` has no dates to go back by

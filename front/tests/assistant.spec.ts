@@ -262,8 +262,9 @@ test("signed-in alert 3 with all optional fields null answers every question wit
     expect(msg).not.toContain("L'explicació disponible");
   }
   await expect(chat).toContainText("tipus total");
+  await expect(chat).toContainText("Sense data estimada visible");
 
-  // Signed-in alert with combinat and explanation shows both cleanly.
+  // Signed-in alert with combinat and explanation shows both cleanly, plus localized next purchase date.
   await page.keyboard.press("Escape");
   await page.locator("main .back").click();
   await page.locator("#t-rest").click();
@@ -271,6 +272,8 @@ test("signed-in alert 3 with all optional fields null answers every question wit
   await page.locator("#b-ai").click();
   await expect(chat).toContainText("tipus combinat");
   await expect(chat).toContainText("Senyal inventat 002");
+  await expect(chat).toContainText("La següent compra estimada és 17 de des.");
+  await expect(chat).not.toContainText("2025-12-17");
 });
 
 test("changing language translates questions and answers already shown in demo", async ({ page }) => {
@@ -718,7 +721,7 @@ test("signed-in /assistant keeps heading and back link with ListSkeleton while f
   await expect(page.locator(".asl .row .sk")).toHaveCount(0);
 });
 
-test("signed-in /assistant keeps ListSkeleton when first /notifications fails and fills on next 60s poll", async ({
+test("signed-in /assistant shows error with Retry when first /notifications fails and keeps loaded rows if later 60s poll fails", async ({
   page,
   baseURL,
 }) => {
@@ -755,13 +758,19 @@ test("signed-in /assistant keeps ListSkeleton when first /notifications fails an
   await page.goto("/assistant");
   await expect(page.locator(".asl .back")).toBeVisible();
   await expect(page.locator(".asl h1")).toHaveText("Notificacions");
-  await expect(page.locator(".asl .row .sk").first()).toBeVisible();
-  await expect(page.locator(".asl .state")).toHaveCount(0);
+  await expect(page.locator(".asl .state h2")).toHaveText("No s’han pogut carregar les alertes");
+  await expect(page.locator(".asl .row .sk")).toHaveCount(0);
 
   fail = false;
+  await page.locator(".asl .state button").click();
+  await expect(page.locator("#n51")).toBeVisible();
+  await expect(page.locator(".asl .state")).toHaveCount(0);
+
+  // A subsequent background poll failure preserves the already-loaded rows.
+  fail = true;
   await page.clock.fastForward(60_000);
   await expect(page.locator("#n51")).toBeVisible();
-  await expect(page.locator(".asl .row .sk")).toHaveCount(0);
+  await expect(page.locator(".asl .state")).toHaveCount(0);
 });
 
 test("signed-in /assistant shows empty state once /notifications answers with zero rows", async ({

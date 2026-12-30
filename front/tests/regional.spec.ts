@@ -453,7 +453,21 @@ test("map renders 17 non-focusable community paths with titles, aria-label, lege
   await expect(svg.locator('text[data-r="south"] .rv')).toHaveText("46");
 });
 
-test("no map label overlaps at the six sizes across all four metrics on country, Sud and Nord", async ({ page }) => {
+test("regional map loads with a single app script and no lazy map chunk", async ({ page }) => {
+  const scripts: string[] = [];
+  page.on("request", (req) => {
+    if (req.resourceType() === "script" && req.url().endsWith(".js")) {
+      scripts.push(new URL(req.url()).pathname);
+    }
+  });
+  await enterDemo(page, "regional");
+  await page.locator("#cam").waitFor();
+  expect(scripts).toHaveLength(1);
+});
+
+test("no map label overlaps and no label falls below 10 px across the six sizes, four metrics, and three languages on country, Sud and Nord", async ({
+  page,
+}) => {
   const sizes = [
     [1440, 900],
     [1366, 650],
@@ -464,30 +478,52 @@ test("no map label overlaps at the six sizes across all four metrics on country,
   ] as const;
 
   await enterDemo(page, "regional");
-  for (const [width, height] of sizes) {
-    await page.setViewportSize({ width, height });
-    for (const url of ["/regional-dashboard", "/regional-dashboard?region=south", "/regional-dashboard?region=north"]) {
-      await page.goto(url);
-      await page.locator("#cam").waitFor();
-      for (const radio of ["#m-score", "#m-pend", "#m-over", "#m-churn"] as const) {
-        await page.locator(radio).click({ force: true });
-        const overlap = await page.evaluate(() => {
-          const boxes = [...document.querySelectorAll("#cam text:not(.no)")].map((el) => {
-            const r = el.getBoundingClientRect();
-            return { id: el.getAttribute("data-t") || el.getAttribute("data-r") || "", r };
-          });
-          for (let i = 0; i < boxes.length; i++) {
-            for (let j = i + 1; j < boxes.length; j++) {
-              const a = boxes[i].r;
-              const b = boxes[j].r;
-              if (a.width <= 0 || b.width <= 0) continue;
-              const hit = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-              if (hit) return `${boxes[i].id} overlaps ${boxes[j].id}`;
+  for (const lang of ["ca", "es", "en"] as const) {
+    await page.evaluate((l) => {
+      localStorage.setItem("app_lang", l);
+    }, lang);
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      for (const url of ["/regional-dashboard", "/regional-dashboard?region=south", "/regional-dashboard?region=north"]) {
+        await page.goto(url);
+        await page.locator("#cam").waitFor();
+        for (const radio of ["#m-score", "#m-pend", "#m-over", "#m-churn"] as const) {
+          await page.locator(radio).click({ force: true });
+          const check = await page.evaluate(() => {
+            const visibleTexts = [...document.querySelectorAll<SVGTextElement>("#cam text:not(.no)")];
+            const boxes = visibleTexts.map((el) => {
+              const r = el.getBoundingClientRect();
+              return { id: el.getAttribute("data-t") || el.getAttribute("data-r") || "", r };
+            });
+            for (let i = 0; i < boxes.length; i++) {
+              for (let j = i + 1; j < boxes.length; j++) {
+                const a = boxes[i].r;
+                const b = boxes[j].r;
+                if (a.width <= 0 || b.width <= 0) continue;
+                if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) {
+                  return { overlap: `${boxes[i].id} overlaps ${boxes[j].id}`, minPx: 0 };
+                }
+              }
             }
-          }
-          return null;
-        });
-        expect(overlap, `${width}x${height} ${url} ${radio}`).toBeNull();
+            let minPx = Infinity;
+            for (const el of visibleTexts) {
+              const nodes = el.querySelectorAll("tspan");
+              const targets: SVGGraphicsElement[] = nodes.length > 0 ? [...nodes] : [el];
+              for (const node of targets) {
+                const ctm = node.getScreenCTM();
+                if (!ctm) continue;
+                const scale = Math.hypot(ctm.a, ctm.b);
+                const px = parseFloat(getComputedStyle(node).fontSize) * scale;
+                if (px < minPx) minPx = px;
+              }
+            }
+            return { overlap: null, minPx };
+          });
+          expect(check.overlap, `${lang} ${width}x${height} ${url} ${radio}`).toBeNull();
+          expect(check.minPx, `${lang} ${width}x${height} ${url} ${radio} min font px`).toBeGreaterThanOrEqual(
+            9.95,
+          );
+        }
       }
     }
   }

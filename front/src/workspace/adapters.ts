@@ -206,8 +206,20 @@ export function regionalData(response: RegionalDashboardResponse, now: Date): Re
       m.agents.map((a) => ({ id: String(a.id), name: a.name, managerId: String(m.id) })),
     ),
   );
+  const clients = response.regions.flatMap((region) =>
+    region.managers.flatMap((m) =>
+      m.agents.flatMap((a) =>
+        a.clients.map((c) => ({
+          id: String(c.id),
+          name: c.name,
+          delegateId: String(a.id),
+          value: customerValue(c.customerValue),
+        })),
+      ),
+    ),
+  );
   const alerts = regionalRows(response).map((x) => regionalAlert(x.row, x, today, now));
-  return { alerts, org: orgOf(managers, delegates), today, referenceDate };
+  return { alerts, org: { ...orgOf(managers, delegates), clients }, today, referenceDate };
 }
 
 /** The regional list as it was seven days before `now`. */
