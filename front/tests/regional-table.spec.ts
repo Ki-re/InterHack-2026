@@ -223,7 +223,6 @@ test("signed in: null weekAgo omits marks and igual, null overdue renders em-das
   const api = await mockApi(page, baseURL!);
   await seedSession(page, "regional_manager");
   await page.addInitScript(() => {
-    sessionStorage.setItem("keepinibsa.preview", "1");
     localStorage.setItem("app_lang", "ca");
   });
 

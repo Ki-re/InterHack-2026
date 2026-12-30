@@ -58,9 +58,14 @@ export async function findAlert(page: Page, clinic: string): Promise<Locator> {
   return alertEntry(page, clinic);
 }
 
-/** Where the regional screen names a delegate. */
+/** Where the regional screen names a delegate (listed under Focus de risc at country level). */
 export async function findDelegate(page: Page, name: string): Promise<Locator> {
-  return page.getByText(name).first();
+  const focus = page.locator("#f1");
+  await focus.waitFor();
+  if ((await focus.getAttribute("aria-pressed")) !== "true") {
+    await focus.click();
+  }
+  return page.locator(".rl").getByText(name).first();
 }
 
 export async function openAlert(page: Page, clinic: string) {

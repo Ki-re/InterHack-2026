@@ -1,7 +1,8 @@
 // Pins what a signed-in session does today. The assertions stay; only support/flows.ts follows the screens.
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-import { agentRows, alertRows, mockApi } from "./support/api";
+import { agentRows, alertRows, mockApi, regionalResponse } from "./support/api";
 import {
   SESSION_KEY,
   alertEntry,
@@ -169,10 +170,10 @@ test("the mock can fail, be empty, never answer, and lets nothing out", async ({
   expect(api.outside).toEqual(["https://outside.invalid/api/agents"]);
 });
 
-// The new pages, reached with the branch's preview switch until T22b.
+// Signed-in workspace routing by route area across both roles and stored delegates.
 const delegateGets = (id: number) => ["GET /agents", `GET /alerts?agent_id=${id}`, `GET /notifications?agent_id=${id}`];
 
-const previews = [
+const workspaces = [
   { path: "/dashboard", stored: null, gets: delegateGets(1) },
   { path: "/dashboard", stored: "2", gets: delegateGets(2) },
   { path: "/dashboard", stored: "99", gets: delegateGets(1) }, // not a delegate: the first one
@@ -180,12 +181,11 @@ const previews = [
 ];
 
 for (const role of ["sales_delegate", "regional_manager"] as const) {
-  for (const { path, stored, gets } of previews) {
-    test(`preview: a ${role} on ${path}, stored delegate ${stored}, only reads`, async ({ page, baseURL }) => {
+  for (const { path, stored, gets } of workspaces) {
+    test(`signed-in: a ${role} on ${path}, stored delegate ${stored}, only reads`, async ({ page, baseURL }) => {
       const api = await mockApi(page, baseURL!);
       await seedSession(page, role);
       await page.addInitScript((id) => {
-        sessionStorage.setItem("keepinibsa.preview", "1");
         if (id) sessionStorage.setItem("keepinibsa.delegate", id);
       }, stored);
       const sent = () => api.requests.map((r) => `${r.method} ${r.path}`).sort();
@@ -227,13 +227,12 @@ for (const role of ["sales_delegate", "regional_manager"] as const) {
   });
 }
 
-test("preview: signing out forgets the chosen delegate", async ({ page, baseURL }) => {
+test("signing out forgets the chosen delegate", async ({ page, baseURL }) => {
   await mockApi(page, baseURL!);
   await seedSession(page, "sales_delegate");
   await page.goto("/login");
   // not an init script: it would set the key again
   await page.evaluate(() => {
-    sessionStorage.setItem("keepinibsa.preview", "1");
     sessionStorage.setItem("keepinibsa.delegate", "2");
   });
   await page.goto("/dashboard");
@@ -335,36 +334,215 @@ test("signed-in delegate workflow with 82 rows and null dates: open, act, undo, 
   expect(api.outside).toEqual([]);
 });
 
-test("signed-in regional manager stays on old regional page with old shell, preview switch still renders stub there, and delegate paths show delegate screens", async ({
+test("signed-in regional workflow: levels, table sort, clinic drill + Back, one GET per visit and one more on retry, GET-only, and no demo text/requests", async ({
+  page,
+  baseURL,
+}) => {
+  const api = await mockApi(page, baseURL!);
+  const demoAssetRequests: string[] = [];
+  page.on("request", (req) => {
+    if (/\/(demo|src\/demo)\b/.test(new URL(req.url()).pathname)) demoAssetRequests.push(req.url());
+  });
+
+  await seedSession(page, "regional_manager");
+  await page.goto("/regional-dashboard");
+  await expect(page.locator("#ph")).toHaveText("Totes les regions");
+  await expect(page.locator(".hd .role")).toHaveText("Direcció regional");
+  await expect(page.locator("#bell")).toHaveCount(0);
+
+  // Session bar in ca/es/en has no demo label or "no external services" promise
+  for (const [lang, expected] of [
+    ["es", "Sesión de prueba: las acciones cambian la pantalla, pero no se guardan"],
+    ["en", "Trial session: actions change the screen but are not saved"],
+    ["ca", "Sessió de prova: les accions canvien la pantalla, però no es desen"],
+  ] as const) {
+    await page.locator(`.lang button[lang="${lang}"]`).click();
+    await expect(page.locator(".demo")).toContainText(expected, { useInnerText: true });
+    expect(await page.locator("body").textContent()).not.toMatch(/Mode demo|mostra|serveis? externs?/i);
+  }
+
+  // Country -> Sud -> Mànager Sud 11 -> Delegat 1 -> client details
+  await page.locator(".rl button", { hasText: "Sud" }).click();
+  await expect(page).toHaveURL(/\/regional-dashboard\?region=south$/);
+  await expect(page.locator("#ph")).toHaveText("Regió Sud");
+  await page.locator(".rl button", { hasText: "Cap de zona de prova 11" }).click();
+  await expect(page.locator("#ph")).toHaveText("Cap de zona de prova 11");
+  await page.locator(".rl button", { hasText: "Delegat de prova 1" }).click();
+  await expect(page.locator(".rl summary.c", { hasText: "Clínica de prova 101" })).toBeVisible();
+
+  // Community view (08 -> delegate 1) and East region (community 09)
+  await page.locator("#up1").click();
+  await page.locator("#f1").click();
+  await page.locator(".rl button", { hasText: /Castella-La Manxa/ }).click();
+  await expect(page).toHaveURL(/\/regional-dashboard\?region=south&community=08$/);
+  await expect(page.locator(".rl button", { hasText: "Delegat de prova 1" })).toBeVisible();
+
+  // Table view, sort, unknown overdue ("—", no mark, no "igual"), then Clinics at risk -> drill -> Back
+  await page.locator("#vw-table").click();
+  await expect(page).toHaveURL(/\/regional-dashboard\/table\?region=south&community=08$/);
+  await page.locator("#s-over").click();
+  await expect(page.locator(".tbl tbody tr")).toHaveCount(1);
+
+  await page.locator("#up0").click();
+  await page.locator("#s-over").click();
+  await expect(page.locator(".tbl .dl")).toHaveCount(12);
+
+  await page.locator("#vw-clinics").click();
+  await expect(page).toHaveURL(/\/regional-dashboard\/clinics$/);
+  await expect(page.locator("#ph")).toHaveText("2 clíniques en risc");
+  await page.locator("#k-1001").click();
+  await expect(page).toHaveURL(/\/regional-dashboard\/table\?region=south&manager=11&delegate=1$/);
+  await expect(page.locator(".tbl tbody tr.op")).toContainText("Clínica de prova 101");
+  await expect(page.locator("#cl-101")).toBeFocused();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/regional-dashboard\/clinics$/);
+  await expect(page.locator("#k-1001")).toBeFocused();
+
+  // Exactly ONE GET /regional-dashboard per visit across all levels, views, sorts, and Back; GET only
+  expect(api.requests.filter((r) => r.path === "/regional-dashboard")).toHaveLength(1);
+  expect(api.requests.filter((r) => r.method !== "GET")).toEqual([]);
+  expect(api.outside).toEqual([]);
+  expect(demoAssetRequests).toEqual([]);
+});
+
+test("signed-in regional error and retry sends one more GET, HTTP 403 shows error never empty view, and missing T05 fields behave safely across all 3 views", async ({
   page,
   baseURL,
 }) => {
   const api = await mockApi(page, baseURL!);
   await seedSession(page, "regional_manager");
 
-  // Without preview switch: old regional screen and old shell (no bell).
+  // 1. Error -> Retry sends exactly 1 failed attempt (plus 1 react-query retry = 2 initial or count diff after retry click)
+  api.mode = "error";
   await page.goto("/regional-dashboard");
-  await expect(page.locator(".hd .role")).toHaveText("Direcció regional");
-  await expect(await findDelegate(page, agentRows[0].name)).toBeVisible();
-  await expect(page.locator("#bell")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Notificacions" })).toHaveCount(0);
-
-  // With preview switch: regional path renders the new regional screen until T22b.
-  await page.evaluate(() => sessionStorage.setItem("keepinibsa.preview", "1"));
-  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("No s’han pogut carregar les dades regionals.");
+  const beforeRetry = api.requests.filter((r) => r.path === "/regional-dashboard").length;
+  api.mode = "ok";
+  await page.locator(".state button").click();
   await expect(page.locator("#ph")).toHaveText("Totes les regions");
-  await page.evaluate(() => sessionStorage.removeItem("keepinibsa.preview"));
+  expect(api.requests.filter((r) => r.path === "/regional-dashboard").length).toBe(beforeRetry + 1);
 
-  // Delegate paths show the delegate screens and delegate bell regardless of role.
+  // 2. HTTP 403 on all three regional views shows error state, NEVER empty map/table/list
+  await page.route("**/api/regional-dashboard", async (route) =>
+    route.fulfill({ status: 403, json: { detail: "Forbidden" } }),
+  );
+  for (const path of ["/regional-dashboard", "/regional-dashboard/table", "/regional-dashboard/clinics"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "No s’han pogut carregar les dades regionals.",
+    );
+    await expect(page.locator(".state button")).toBeVisible();
+    await expect(page.locator("table.tbl")).toHaveCount(0);
+    await expect(page.locator("svg.mp")).toHaveCount(0);
+  }
+
+  // 3. Response missing T05 fields: Map & Table render data (no empty view), Clinics shows error (not empty list)
+  const noT05 = structuredClone(regionalResponse);
+  for (const r of noT05.regions) {
+    for (const m of r.managers) {
+      for (const a of m.agents) {
+        for (const c of a.clients) {
+          for (const al of c.alerts) {
+            delete (al as Record<string, unknown>).lastOrderDate;
+            delete (al as Record<string, unknown>).predictedNextPurchase;
+          }
+        }
+      }
+    }
+  }
+  await page.unroute("**/api/regional-dashboard");
+  await page.route("**/api/regional-dashboard", async (route) => route.fulfill({ json: noT05 }));
+
+  await page.goto("/regional-dashboard");
+  await expect(page.locator("#ph")).toHaveText("Totes les regions");
+  await expect(page.locator(".mapw svg.mp")).toBeVisible();
+  await expect(page.locator(".rl button")).toHaveCount(2);
+
+  await page.goto("/regional-dashboard/table");
+  await expect(page.locator("table.tbl tbody tr")).toHaveCount(2);
+
+  await page.goto("/regional-dashboard/clinics");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "No s’han pogut carregar les dades regionals.",
+  );
+  await expect(page.locator("body")).not.toContainText("Cap clínica en risc aquí");
+});
+
+test("role and address access stays unchanged after T22b, unknown figures stay em-dash across views, and signed-in regional views pass axe and reduced motion", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await mockApi(page, baseURL!);
+
+  // 1. Unauthenticated redirects to /demo with zero API calls
+  for (const path of ["/regional-dashboard", "/regional-dashboard/table", "/regional-dashboard/clinics"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/demo$/);
+  }
+
+  // 2. Unknown figures ("—", no mark, no "igual") across Map, Panel, and Table
+  const missingDue = structuredClone(regionalResponse);
+  missingDue.regions[0].managers[0].agents[0].clients[1].alerts[2].dueAt = null as unknown as string;
+  await page.route("**/api/regional-dashboard", async (route) => route.fulfill({ json: missingDue }));
+  await seedSession(page, "regional_manager");
+
+  await page.goto("/regional-dashboard?region=south");
+  await page.locator("#m-over").click({ force: true });
+  await expect(page.locator(".mt label").nth(2)).toContainText("—");
+  await expect(page.locator('#cam text[data-t="08"]')).toHaveText("—");
+  await expect(page.locator("#f1")).toBeVisible();
+  await page.locator("#vw-table").click();
+  await expect(page.locator(".tbl tbody tr").first().locator("td").nth(2)).toHaveText("—");
+  await expect(page.locator(".tbl tbody tr").first().locator("td").nth(2).locator(".dl")).toHaveCount(0);
+
+  // 3. Access parity: regional_manager also reaches /dashboard & /assistant; sales_delegate reaches all regional paths
   await page.goto("/dashboard");
   await expect(tabCounts(page)).toHaveText(["26", "54", "1", "1"]);
   await expect(unreadCount(page)).toHaveText("3");
   await page.goto("/dashboard/alerts/1");
   await expect(page.locator(".det h1")).toHaveText("167 dies de retard");
-  await expect(page.locator(".det")).toContainText("Clínica de prova 001");
   await page.goto("/assistant");
   await expect(page.locator(".asl h1")).toHaveText("Notificacions");
 
-  expect(api.requests.filter((r) => ["POST", "PUT", "PATCH", "DELETE"].includes(r.method))).toEqual([]);
-  expect(api.outside).toEqual([]);
+  await page.unroute("**/api/regional-dashboard");
+  await page.evaluate((key) => {
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        token: "mock-token-1",
+        user: { id: "delegate-001", name: "Delegado de Ventas", email: "prova@example.test", role: "sales_delegate" },
+      }),
+    );
+  }, SESSION_KEY);
+  await page.goto("/regional-dashboard");
+  await expect(page.locator("#ph")).toHaveText("Totes les regions");
+  await page.goto("/regional-dashboard/table");
+  await expect(page.locator("table.tbl tbody tr")).toHaveCount(2);
+  await page.goto("/regional-dashboard/clinics");
+  await expect(page.locator("#ph")).toHaveText("2 clíniques en risc");
+
+  // 4. Axe at 1366x650 and 390x844 on all 3 regional views
+  await page.unroute("**/api/regional-dashboard");
+  for (const size of [
+    { width: 1366, height: 650 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size);
+    for (const path of ["/regional-dashboard", "/regional-dashboard/table", "/regional-dashboard/clinics"]) {
+      await page.goto(path);
+      await page.locator("#ph").waitFor();
+      expect((await new AxeBuilder({ page }).include("#main").analyze()).violations).toEqual([]);
+    }
+  }
+
+  // 5. Reduced motion on signed-in regional views
+  const ctxReduced = await browser.newContext({ baseURL, reducedMotion: "reduce" });
+  const rPage = await ctxReduced.newPage();
+  await mockApi(rPage, baseURL!);
+  await seedSession(rPage, "regional_manager");
+  await rPage.goto("/regional-dashboard");
+  await expect(rPage.locator("html")).not.toHaveClass(/\bmotion\b/);
+  expect(await rPage.locator("#cam").evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0s");
+  await ctxReduced.close();
 });

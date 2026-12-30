@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import {
   createBrowserRouter,
   createRoutesFromElements,
@@ -11,19 +11,16 @@ import {
 } from "react-router-dom";
 
 import { useAuth } from "@/auth/auth-context";
-import { NotificationBell } from "@/components/NotificationBell";
 import { NO_FILTER } from "@/components/alerts/Filters";
 import { AppShell } from "@/components/shell/AppShell";
 import { Bell } from "@/components/shell/Header";
 import { Stage } from "@/components/shell/Stage";
 import { type View } from "@/components/shell/ViewSwitch";
-import { AgentProvider, useAgent } from "@/contexts/AgentContext";
-import { DemoModeProvider } from "@/contexts/DemoModeContext";
 import { LanguageProvider, useTranslation } from "@/contexts/LanguageContext";
 import { DemoWorkspace } from "@/demo/DemoWorkspace";
 import { useDemoRole } from "@/demo/session";
 import { parseLevel, writeLevel } from "@/domain/levels";
-import { useGo, watchHistory } from "@/lib/navigate";
+import { watchHistory } from "@/lib/navigate";
 import { AlertDetail } from "@/pages/AlertDetail";
 import { AlertList, type ListMemory } from "@/pages/AlertList";
 import { Assistant } from "@/pages/Assistant";
@@ -33,7 +30,6 @@ import { Login } from "@/pages/Login";
 import { Regional, RegionalMapView } from "@/pages/Regional";
 import { Clinics } from "@/components/regional/Clinics";
 import { RegionalTable } from "@/components/regional/Table";
-import { RegionalDashboard } from "@/pages/RegionalDashboard";
 import { RealWorkspace } from "@/workspace/RealWorkspace";
 import { useWorkspace } from "@/workspace/WorkspaceContext";
 
@@ -63,10 +59,7 @@ const router = createBrowserRouter(
         <Route path="/dashboard/alerts/:alertId" element={<AlertDetail />} />
         <Route path="/assistant" element={<Assistant />} />
         <Route path="/assistant/:alertId" element={<Assistant />} />
-        <Route
-          path="/regional-dashboard"
-          element={<Screen page={<Regional />} old={<RegionalDashboard />} />}
-        >
+        <Route path="/regional-dashboard" element={<Regional />}>
           <Route index element={<RegionalMapView />} />
           <Route path="table" element={<RegionalTable />} />
           <Route path="clinics" element={<Clinics />} />
@@ -79,15 +72,6 @@ const router = createBrowserRouter(
 
 export function App() {
   return <RouterProvider router={router} />;
-}
-
-/** Only on this branch: a test reaches the new pages with a signed-in session. T22b removes it. */
-function isPreview() {
-  try {
-    return sessionStorage.getItem("keepinibsa.preview") === "1";
-  } catch {
-    return false;
-  }
 }
 
 /** The inner screens, for a demo or a stored session. A demo wins. */
@@ -112,20 +96,10 @@ function SessionLayout() {
     return <Navigate to="/demo" replace />;
   }
 
-  if (area === "delegate" || isPreview()) {
-    return (
-      <RealWorkspace area={area}>
-        <WorkspaceShell />
-      </RealWorkspace>
-    );
-  }
-
   return (
-    <DemoModeProvider>
-      <AgentProvider>
-        <OldShell />
-      </AgentProvider>
-    </DemoModeProvider>
+    <RealWorkspace area={area}>
+      <WorkspaceShell />
+    </RealWorkspace>
   );
 }
 
@@ -176,50 +150,6 @@ function WorkspaceShell() {
       <Outlet context={list} />
     </AppShell>
   );
-}
-
-/** The shell around the old pages, which have no workspace: the old bell keeps the one poll. */
-function OldShell() {
-  const { t } = useTranslation();
-  const { logout, user } = useAuth();
-  const { selectedAgentId } = useAgent();
-  const go = useGo();
-  const regional = user?.role === "regional_manager";
-  // As in the workspaces: sign out once these screens are gone. Signing out first would let their
-  // guard send the visitor to /demo, not to the landing page.
-  const leaving = useRef(false);
-  const signOut = useRef(logout);
-  signOut.current = logout;
-  useEffect(
-    () => () => {
-      if (leaving.current) signOut.current();
-    },
-    [],
-  );
-
-  return (
-    <AppShell
-      role={regional ? "regional" : "delegate"}
-      mode="real"
-      label={t(regional ? "app.regional_dashboard" : "login.role_selector.delegate")}
-      onExit={() => {
-        leaving.current = true;
-        go("/");
-      }}
-      bell={regional ? null : <NotificationBell agentId={selectedAgentId} />}
-      // the old dialogs are fixed boxes: a named view would keep them under the header and the bar
-      className="[view-transition-name:none]"
-    >
-      <div className="mx-auto max-w-[1440px] pb-6">
-        <Outlet />
-      </div>
-    </AppShell>
-  );
-}
-
-function Screen({ page, old }: { page: ReactNode; old: ReactNode }) {
-  const demo = useDemoRole();
-  return demo || isPreview() ? page : old;
 }
 
 function PublicOnlyRoute({ children }: { children: ReactNode }) {

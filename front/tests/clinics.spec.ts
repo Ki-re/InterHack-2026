@@ -146,7 +146,6 @@ test("signed-in response missing T05 dates shows error state not empty list, ret
   await mockApi(page, baseURL!);
   await seedSession(page, "regional_manager");
   await page.addInitScript(() => {
-    sessionStorage.setItem("keepinibsa.preview", "1");
     localStorage.setItem("app_lang", "ca");
   });
 

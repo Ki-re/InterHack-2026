@@ -64,7 +64,6 @@ test("a signed-in delegate has no response time, and a handled row without a dat
   const rest = { dismissReason: null, dismissedAt: null };
   await page.route("**/api/alerts?*", (route) => route.fulfill({ json: [undated, dated].map((row) => ({ ...rest, ...row })) }));
   await seedSession(page, "sales_delegate");
-  await page.addInitScript(() => sessionStorage.setItem("keepinibsa.preview", "1"));
   await page.goto("/dashboard");
   await page.locator("#t-attended").click();
 
@@ -316,7 +315,6 @@ test("a new delegate has no portfolio: the empty state, and the way to the first
 test("a signed-in delegate chooses among the delegates of the API only", async ({ page, baseURL }) => {
   await mockApi(page, baseURL!);
   await seedSession(page, "sales_delegate");
-  await page.addInitScript(() => sessionStorage.setItem("keepinibsa.preview", "1"));
   await page.goto("/dashboard");
   await expect(page.locator("#del option")).toHaveText(agentRows.map((agent) => agent.name));
 });
@@ -384,7 +382,6 @@ test("no row rises after the empty state's button", async ({ page }) => {
 
 async function openPreview(page: Page) {
   await seedSession(page, "sales_delegate");
-  await page.addInitScript(() => sessionStorage.setItem("keepinibsa.preview", "1"));
   await page.goto("/dashboard");
 }
 

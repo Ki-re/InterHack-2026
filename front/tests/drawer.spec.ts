@@ -12,7 +12,6 @@ async function openPreviewAlert(page: Page, id = "1") {
   await page.addInitScript(() => {
     sessionStorage.removeItem("keepinibsa.demo");
     localStorage.setItem("app_lang", "ca");
-    sessionStorage.setItem("keepinibsa.preview", "1");
   });
   await page.goto(`/dashboard/alerts/${id}`);
 }

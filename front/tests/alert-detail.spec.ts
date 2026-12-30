@@ -13,7 +13,6 @@ async function openPreview(page: Page, path: string, lang = "ca") {
   await seedSession(page, "sales_delegate");
   await page.addInitScript((l) => {
     localStorage.setItem("app_lang", l);
-    sessionStorage.setItem("keepinibsa.preview", "1");
   }, lang);
   await page.goto(path);
 }

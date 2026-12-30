@@ -11,7 +11,6 @@ const ROW_TEXTS = (page: Page) => page.locator(".rl li button, .rl li summary.c"
 async function openPreviewRegional(page: Page, query = "") {
   await seedSession(page, "regional_manager");
   await page.addInitScript(() => {
-    sessionStorage.setItem("keepinibsa.preview", "1");
     localStorage.setItem("app_lang", "ca");
   });
   await page.goto(`/regional-dashboard${query}`);

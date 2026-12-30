@@ -13,7 +13,6 @@ async function openPreviewAlert(page: Page, id: string, lang = "ca") {
   await page.addInitScript((l) => {
     sessionStorage.removeItem("keepinibsa.demo");
     localStorage.setItem("app_lang", l);
-    sessionStorage.setItem("keepinibsa.preview", "1");
   }, lang);
   await page.goto(`/dashboard/alerts/${id}`);
 }
@@ -598,7 +597,6 @@ test("signed-in notices: 0, 1 and 40 rows, one notice per alert without emoji, p
   await page.addInitScript(() => {
     sessionStorage.removeItem("keepinibsa.demo");
     localStorage.setItem("app_lang", "ca");
-    sessionStorage.setItem("keepinibsa.preview", "1");
   });
   await page.goto("/assistant");
   await expect(page.locator(".asl .state h2")).toHaveText("No hi ha notificacions");
@@ -706,7 +704,6 @@ test("signed-in /assistant keeps heading and back link with ListSkeleton while f
   );
   await seedSession(page, "sales_delegate");
   await page.addInitScript(() => {
-    sessionStorage.setItem("keepinibsa.preview", "1");
     localStorage.setItem("app_lang", "ca");
   });
 
@@ -752,7 +749,6 @@ test("signed-in /assistant keeps ListSkeleton when first /notifications fails an
   );
   await seedSession(page, "sales_delegate");
   await page.addInitScript(() => {
-    sessionStorage.setItem("keepinibsa.preview", "1");
     localStorage.setItem("app_lang", "ca");
   });
 
@@ -776,7 +772,6 @@ test("signed-in /assistant shows empty state once /notifications answers with ze
   api.mode = "empty";
   await seedSession(page, "sales_delegate");
   await page.addInitScript(() => {
-    sessionStorage.setItem("keepinibsa.preview", "1");
     localStorage.setItem("app_lang", "ca");
   });
 
@@ -821,7 +816,6 @@ test("signed-in changing delegate shows ListSkeleton rather than empty state bef
   );
   await seedSession(page, "sales_delegate");
   await page.addInitScript(() => {
-    sessionStorage.setItem("keepinibsa.preview", "1");
     localStorage.setItem("app_lang", "ca");
   });
 
