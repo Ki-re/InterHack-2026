@@ -3,6 +3,7 @@
 import asyncio
 from types import SimpleNamespace
 
+import pytest
 from sqlalchemy import update
 
 from app.db import get_session
@@ -37,6 +38,11 @@ UNDERPERFORMER_KEYS = {
     "level", "id", "name", "parentName", "regionSlug", "executionScore", "pendingAlerts",
     "highRiskBacklog", "overdueFollowups",
 }
+
+
+@pytest.fixture(autouse=True)
+def as_manager(db_client, sign_in):
+    db_client.headers.update(sign_in("manager@example.test"))
 
 
 def get(client, url):

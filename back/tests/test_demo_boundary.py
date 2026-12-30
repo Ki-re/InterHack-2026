@@ -6,11 +6,16 @@ from app.api import audio
 from app.core import rate_limit
 from app.core.config import _WEAK_JWT_SECRETS, get_settings
 from app.llm import router as llm_router
-from app.models.user import User
-from app.services.auth import create_access_token
+from app.services.auth import (
+    _sign,
+    create_access_token,
+    decode_access_token,
+    get_user_by_email,
+)
 
 SECRET = "s" * 32
 ACCOUNT = {"email": "new@example.test", "password": "invented-password"}
+STAFF = "one@example.test"
 CHAT = {
     "alert": {
         "clientName": "Clinica Demo",
@@ -66,11 +71,10 @@ def calls(monkeypatch):
     return made
 
 
-def token_for(client, env):
-    env(REGISTRATION_ENABLED="true")
-    response = client.post("/auth/register", json=ACCOUNT)
-    assert response.status_code == 201
-    return response.json()["access_token"]
+@pytest.fixture
+def token(sign_in):
+    """A good token of a staff account; made under whatever secret is set when called."""
+    return lambda: sign_in(STAFF)["Authorization"].removeprefix("Bearer ")
 
 
 def bearer(token):
@@ -103,49 +107,53 @@ def assert_demo(client, headers, calls):
 
 
 @pytest.mark.parametrize("kind", ["none", "malformed", "expired", "forged"])
-def test_no_valid_token_is_demo(db_client, env, calls, kind):
-    token = token_for(db_client, env)
-    user = User(id=1, email=ACCOUNT["email"])
+def test_no_valid_token_is_demo(db_client, env, calls, run_db, token, kind):
+    value = token()
+    user = run_db(lambda session: get_user_by_email(session, STAFF))
     if kind == "expired":
         env(ACCESS_TOKEN_EXPIRE_MINUTES="-1")
-        token = create_access_token(user)
+        value = create_access_token(user)
     if kind == "forged":
         env(JWT_SECRET_KEY="f" * 32)
-        token = create_access_token(user)
+        # Everything in it is right for this account except the key of the signature.
+        signing_input = value.rsplit(".", 1)[0]
+        value = f"{signing_input}.{_sign(signing_input)}"
         env(JWT_SECRET_KEY=SECRET)
-    headers = {"none": {}, "malformed": bearer("not-a-token")}.get(kind, bearer(token))
+    headers = {"none": {}, "malformed": bearer("not-a-token")}.get(kind, bearer(value))
     assert_demo(db_client, headers, calls)
 
 
-def test_valid_token_reaches_the_providers(db_client, env, calls):
-    chat, _, _ = use_providers(db_client, bearer(token_for(db_client, env)))
+def test_valid_token_reaches_the_providers(db_client, env, calls, token):
+    chat, _, _ = use_providers(db_client, bearer(token()))
     assert chat.status_code == 502
     assert calls == ["chat", "synthesize", "transcribe"]
 
 
-def test_flag_off_beats_a_valid_token(db_client, env, calls):
-    token = token_for(db_client, env)
+def test_flag_off_beats_a_valid_token(db_client, env, calls, token):
+    value = token()
     env(EXTERNAL_PROVIDERS_ENABLED="false")
-    assert_demo(db_client, bearer(token), calls)
+    assert_demo(db_client, bearer(value), calls)
 
 
 @pytest.mark.parametrize("secret", [*sorted(_WEAK_JWT_SECRETS), "s" * 31])
-def test_weak_secret_keeps_providers_off(db_client, env, calls, secret):
+def test_weak_secret_keeps_providers_off(db_client, env, calls, token, secret):
     env(JWT_SECRET_KEY=secret)
-    token = token_for(db_client, env)
-    # The token itself is good: only the secret keeps the providers closed.
-    assert db_client.get("/auth/me", headers=bearer(token)).status_code == 200
-    assert_demo(db_client, bearer(token), calls)
+    value = token()
+    # The token itself is good: only the secret keeps everything closed.
+    assert decode_access_token(value)["email"] == STAFF
+    assert db_client.get("/auth/me", headers=bearer(value)).status_code == 401
+    assert_demo(db_client, bearer(value), calls)
 
 
 @pytest.mark.parametrize("url", ["/notifications/1/read", "/notifications/read-all"])
-def test_patch_needs_a_token(db_client, env, url):
+def test_patch_needs_a_token(db_client, env, token, url):
+    headers = bearer(token())
+
     def read_at():
-        return db_client.get("/notifications?agent_id=1").json()[0]["read_at"]
+        return db_client.get("/notifications?agent_id=1", headers=headers).json()[0]["read_at"]
 
     assert db_client.patch(f"{url}?agent_id=1").status_code == 401
     assert read_at() is None
-    headers = bearer(token_for(db_client, env))
     assert db_client.patch(f"{url}?agent_id=1", headers=headers).status_code == 200
     assert read_at() is not None
 
@@ -154,7 +162,8 @@ def test_registration_is_closed_by_default(db_client, env, monkeypatch):
     monkeypatch.delenv("REGISTRATION_ENABLED")
     get_settings.cache_clear()
     assert db_client.post("/auth/register", json=ACCOUNT).status_code == 403
-    token_for(db_client, env)
+    env(REGISTRATION_ENABLED="true")
+    assert db_client.post("/auth/register", json=ACCOUNT).status_code == 201
 
 
 def test_english_chat_answer(db_client, env):
@@ -169,8 +178,10 @@ def test_login_is_rate_limited(db_client, env):
     assert db_client.post("/auth/login", json=ACCOUNT).status_code == 429
 
 
-def test_provider_failures_return_fixed_502_without_exception_text(db_client, env, calls, caplog):
-    headers = bearer(token_for(db_client, env))
+def test_provider_failures_return_fixed_502_without_exception_text(
+    db_client, env, calls, caplog, token
+):
+    headers = bearer(token())
     chat = db_client.post("/ai/chat", json=CHAT, headers=headers)
     speech = db_client.post("/audio/synthesize", json={"text": "hola"}, headers=headers)
     transcript = db_client.post(

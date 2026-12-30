@@ -1,6 +1,7 @@
 """A temporary SQLite database with invented rows, for tests that read data."""
 
 import asyncio
+import secrets
 from datetime import UTC, datetime
 
 import pytest
@@ -8,6 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.core.config import get_settings
 from app.db import Base, get_session
 from app.main import app  # also registers every model on Base
 from app.models.notification import Notification
@@ -18,6 +20,7 @@ from app.models.regional_dashboard import (
     RegionalManager,
     SalesAgent,
 )
+from app.services.auth import create_access_token, create_user
 
 CREATED = datetime(2020, 1, 6, 8, tzinfo=UTC)
 
@@ -63,7 +66,10 @@ def _rows():
 
 
 @pytest.fixture
-def db_client(tmp_path):
+def db_client(tmp_path, monkeypatch):
+    # Sign-in is off with the default secret.
+    monkeypatch.setenv("JWT_SECRET_KEY", secrets.token_hex(32))
+    get_settings.cache_clear()
     engine = create_async_engine(
         f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}", poolclass=NullPool
     )
@@ -85,3 +91,30 @@ def db_client(tmp_path):
     yield TestClient(app)  # no context manager: skips lifespan and its notification job
     del app.dependency_overrides[get_session]
     asyncio.run(engine.dispose())
+    get_settings.cache_clear()
+
+
+@pytest.fixture
+def run_db(db_client):
+    """Runs `await work(session)` on the temporary database."""
+
+    def run(work):
+        async def go():
+            async for session in app.dependency_overrides[get_session]():
+                return await work(session)
+
+        return asyncio.run(go())
+
+    return run
+
+
+@pytest.fixture
+def sign_in(run_db):
+    """Makes an account for an address and returns its bearer header."""
+
+    def headers(email):
+        password = secrets.token_urlsafe(12)
+        user = run_db(lambda session: create_user(session, email, password))
+        return {"Authorization": f"Bearer {create_access_token(user)}"}
+
+    return headers

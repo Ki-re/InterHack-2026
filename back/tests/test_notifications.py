@@ -27,6 +27,11 @@ def sessions(db_client, tmp_path, monkeypatch):
     asyncio.run(engine.dispose())
 
 
+@pytest.fixture(autouse=True)
+def as_manager(db_client, sign_in):
+    db_client.headers.update(sign_in("manager@example.test"))
+
+
 def _run_job():
     asyncio.run(service.run_daily_notifications())
 
