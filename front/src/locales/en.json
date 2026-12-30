@@ -419,7 +419,7 @@
       "data_date": "Data date",
       "order": "Order",
       "aria": "Last order on {{lastDate}}. The next one was expected {{cadence}} days later, on {{expected}}. Today, {{today}}, it is {{lateness}}.",
-      "aria_data_date": "Last order on {{lastDate}}. The next one was expected {{cadence}} days later, on {{expected}}. Data date, {{today}}, it is {{lateness}}.",
+      "aria_data_date": "Last order on {{lastDate}}. The next one was expected {{cadence}} days later, on {{expected}}. On the date of the data, {{today}}, it was {{lateness}}.",
       "usual_rhythm": "{{cadence}} days, the usual rhythm",
       "next": "Next order",
       "expected_on": "Expected",

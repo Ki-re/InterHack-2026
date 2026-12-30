@@ -419,7 +419,7 @@
       "data_date": "Fecha de los datos",
       "order": "Pedido",
       "aria": "Último pedido el {{lastDate}}. El siguiente se esperaba {{cadence}} días después, el {{expected}}. Hoy, {{today}}, lleva {{lateness}}.",
-      "aria_data_date": "Último pedido el {{lastDate}}. El siguiente se esperaba {{cadence}} días después, el {{expected}}. Fecha de los datos, {{today}}, lleva {{lateness}}.",
+      "aria_data_date": "Último pedido el {{lastDate}}. El siguiente se esperaba {{cadence}} días después, el {{expected}}. En la fecha de los datos, {{today}}, llevaba {{lateness}}.",
       "usual_rhythm": "{{cadence}} días, el ritmo habitual",
       "next": "Próximo pedido",
       "expected_on": "Esperado el",

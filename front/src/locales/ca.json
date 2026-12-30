@@ -419,7 +419,7 @@
       "data_date": "Data de les dades",
       "order": "Comanda",
       "aria": "Última comanda el {{lastDate}}. La següent s’esperava {{cadence}} dies després, el {{expected}}. Avui, {{today}}, porta {{lateness}}.",
-      "aria_data_date": "Última comanda el {{lastDate}}. La següent s’esperava {{cadence}} dies després, el {{expected}}. Data de les dades, {{today}}, porta {{lateness}}.",
+      "aria_data_date": "Última comanda el {{lastDate}}. La següent s’esperava {{cadence}} dies després, el {{expected}}. En la data de les dades, {{today}}, portava {{lateness}}.",
       "usual_rhythm": "{{cadence}} dies, el ritme habitual",
       "next": "Pròxima comanda",
       "expected_on": "Esperada el",
