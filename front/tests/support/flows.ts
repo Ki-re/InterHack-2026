@@ -33,7 +33,7 @@ const submitLogin = (page: Page) => page.getByRole("button", { name: /Entrar al/
 
 export async function signIn(page: Page, role: Role) {
   await page.goto("/login");
-  await page.getByRole("button", { name: roleName[role] }).click();
+  await page.getByRole("radio", { name: roleName[role] }).click();
   await submitLogin(page);
 }
 

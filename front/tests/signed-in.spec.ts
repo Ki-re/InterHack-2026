@@ -541,3 +541,116 @@ test("role and address access stays unchanged after T22b, unknown figures stay e
   expect(await rPage.locator("#cam").evaluate((el) => getComputedStyle(el).transitionDuration)).toBe("0s");
   await ctxReduced.close();
 });
+
+test("T25 login screen: new editorial look, attributes, trial text in 3 languages, demo link, field-tied errors, double-submit guard, viewports, and axe", async ({
+  page,
+  baseURL,
+}) => {
+  await mockApi(page, baseURL!);
+
+  // Landing has no link to /login
+  await page.goto("/");
+  await expect(page.locator('a[href="/login"]')).toHaveCount(0);
+
+  await page.goto("/login");
+  await expect(page.locator("html")).not.toHaveClass(/\bapp\b/);
+  await expect(page.locator("html")).not.toHaveClass(/\bland\b/);
+  await expect(page.locator("header.hd")).toBeVisible();
+  await expect(page.locator("h1.h1")).toBeVisible();
+
+  // Fields have autocomplete, labels, and default regional role
+  const email = page.getByLabel("Correu electrònic");
+  const password = page.getByLabel("Contrasenya");
+  await expect(email).toHaveAttribute("autocomplete", "username");
+  await expect(email).toHaveValue("regional@inibsa.local");
+  await expect(password).toHaveAttribute("autocomplete", "current-password");
+  await expect(password).toHaveValue("demo1234");
+  await expect(page.getByRole("radio", { name: /^Direcció regional/ })).toBeChecked();
+
+  // Trial notice in CA, ES, EN
+  const notices = [
+    ["#lang0", "Inici de sessió de prova. No es requereix autenticació real."],
+    ["#lang1", "Inicio de sesión de prueba. No se requiere autenticación real."],
+    ["#lang2", "Demo login. No real authentication is required."],
+  ] as const;
+  for (const [btn, text] of notices) {
+    await page.locator(btn).click();
+    await expect(page.locator("#main")).toContainText(text);
+  }
+  await page.locator("#lang0").click();
+
+  // Clean state axe across desktop and narrow viewports + no horizontal overflow
+  for (const size of [
+    { width: 1366, height: 650 },
+    { width: 390, height: 844 },
+    { width: 360, height: 740 },
+    { width: 844, height: 390 },
+  ]) {
+    await page.setViewportSize(size);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.locator('button[type="submit"]').scrollIntoViewIfNeeded();
+    await expect(page.locator('button[type="submit"]')).toBeVisible();
+  }
+
+  await page.setViewportSize({ width: 1366, height: 650 });
+  expect((await new AxeBuilder({ page }).include("#main").analyze()).violations).toEqual([]);
+  expect(
+    (await new AxeBuilder({ page }).disableRules(["label-content-name-mismatch"]).analyze()).violations,
+  ).toEqual([]);
+
+  // Validation error has role="alert" and is tied to missing field via aria-describedby + aria-invalid
+  await password.fill("");
+  await page.locator('button[type="submit"]').click();
+  const alert = page.getByRole("alert");
+  await expect(alert).toHaveAttribute("id", "login-error");
+  await expect(alert).toContainText("Introdueix correu i contrasenya");
+  await expect(password).toHaveAttribute("aria-invalid", "true");
+  await expect(password).toHaveAttribute("aria-describedby", "login-error");
+  await expect(email).not.toHaveAttribute("aria-invalid", "true");
+  expect((await new AxeBuilder({ page }).include("#main").analyze()).violations).toEqual([]);
+
+  await password.fill("demo1234");
+  await email.fill("");
+  await page.locator('button[type="submit"]').click();
+  await expect(email).toHaveAttribute("aria-invalid", "true");
+  await expect(email).toHaveAttribute("aria-describedby", "login-error");
+  await expect(password).not.toHaveAttribute("aria-invalid", "true");
+
+  // Failed sign-in call shows alert error linked to fields
+  await email.fill("regional@inibsa.local");
+  await page.evaluate(() => {
+    const origNow = Date.now;
+    Date.now = () => {
+      Date.now = origNow;
+      throw "server_down";
+    };
+  });
+  await page.locator('button[type="submit"]').click();
+  await expect(alert).toContainText("No s’ha pogut iniciar la sessió.");
+  await expect(email).toHaveAttribute("aria-describedby", "login-error");
+  await expect(password).toHaveAttribute("aria-describedby", "login-error");
+
+  // Second press while sign-in is on its way sends nothing (saveSession writes once)
+  await page.evaluate((key) => {
+    (window as unknown as { __writes: number }).__writes = 0;
+    const origSet = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k: string, v: string) {
+      if (k === key) (window as unknown as { __writes: number }).__writes += 1;
+      return origSet.call(this, k, v);
+    };
+    const form = document.querySelector("form")!;
+    form.requestSubmit();
+    form.requestSubmit();
+  }, SESSION_KEY);
+  await expect(page).toHaveURL(/\/regional-dashboard$/);
+  expect(await page.evaluate(() => (window as unknown as { __writes: number }).__writes)).toBe(1);
+
+  // Demo link opens /demo chooser
+  await signOut(page);
+  await expect(page).toHaveURL(/\/login$|\/$/);
+  await page.evaluate((key) => localStorage.removeItem(key), SESSION_KEY);
+  await page.goto("/login");
+  await page.locator('a[href="/demo"]').click();
+  await expect(page).toHaveURL(/\/demo$/);
+  await expect(page.locator("#roles")).toHaveClass(/\bopen\b/);
+});
