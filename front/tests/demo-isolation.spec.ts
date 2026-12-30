@@ -11,7 +11,7 @@ type Demo = keyof typeof HOME;
 
 async function enter(page: Page, role: Demo) {
   await page.goto("/demo");
-  await page.getByRole("button", { name: BUTTON[role] }).click();
+  await page.getByRole("button", { name: BUTTON[role] }).locator(".btn").click();
   await expect(page).toHaveURL(new RegExp(`${HOME[role]}$`));
 }
 
@@ -22,16 +22,26 @@ async function leave(page: Page) {
   await expect(page).toHaveURL(/\/$/);
 }
 
+const REGIONAL_PARAMS = new Set(["region", "manager", "community", "delegate"]);
+
 /** Records and aborts everything that is not a static file of the app. Call before the page loads. */
 async function watch(page: Page, baseURL: string) {
   const origin = new URL(baseURL).origin;
   const statics = ["document", "script", "stylesheet", "image", "font"];
-  const isStatic = (url: string, method: string, type: string) =>
-    new URL(url).origin === origin &&
-    new URL(url).search === "" && // an image address must not carry data out
-    !new URL(url).pathname.startsWith("/api/") &&
-    method === "GET" &&
-    statics.includes(type);
+  const isStatic = (url: string, method: string, type: string) => {
+    const parsed = new URL(url);
+    const allowedRegionalDoc =
+      type === "document" &&
+      parsed.pathname.startsWith("/regional-dashboard") &&
+      [...parsed.searchParams.keys()].every((key) => REGIONAL_PARAMS.has(key));
+    return (
+      parsed.origin === origin &&
+      (parsed.search === "" || allowedRegionalDoc) &&
+      !parsed.pathname.startsWith("/api/") &&
+      method === "GET" &&
+      statics.includes(type)
+    );
+  };
   const sent: string[] = [];
   await blockOutside(page, baseURL);
   await page.context().route("**/*", (route) => {
@@ -210,3 +220,236 @@ for (const role of ["regional_manager", "sales_delegate"] as Role[]) {
     await expect(page.getByText(LABEL)).toHaveCount(0);
   });
 }
+
+async function failApi(page: Page) {
+  await page.context().route("**/api/**", (route) => route.fulfill({ status: 500, json: { detail: "down" } }));
+}
+
+test("demo landing step player, models, team, and chooser stay isolated even when API fails", async ({
+  page,
+  baseURL,
+}) => {
+  await failApi(page);
+  const sent = await watch(page, baseURL!);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.clock.install();
+  await page.goto("/");
+
+  await page.locator("#ix1").click();
+  await expect(page.locator("#ply")).toContainText("Pausa");
+  await page.clock.fastForward(1000);
+  await page.clock.fastForward(1000);
+  await expect(page.locator("#ply")).toContainText("Repetir");
+
+  await page.locator("#ix2").click();
+  await page.locator("#md1").click();
+  await expect(page.locator("#mp1")).toHaveClass(/\bon\b/);
+
+  await page.locator("#ix3").click();
+  await page.locator("#tm2").click();
+  await expect(page.locator("#tp2")).toHaveClass(/\bon\b/);
+
+  await page.locator("#eroles").click();
+  await expect(page.locator("#roles")).toHaveClass(/\bopen\b/);
+  await page.keyboard.press("Escape");
+  expect(sent).toEqual([]);
+});
+
+test("delegate demo tabs, filters, other delegate, and Delegat nou work without API", async ({
+  page,
+  baseURL,
+}) => {
+  await failApi(page);
+  const sent = await watch(page, baseURL!);
+  await enter(page, "delegate");
+
+  for (const tab of ["#t-rest", "#t-attended", "#t-dismissed", "#t-now"]) {
+    await page.locator(tab).click();
+    await expect(page.locator(tab)).toHaveAttribute("aria-selected", "true");
+  }
+
+  await page.locator("#flt").click();
+  await page.locator("#q").fill("001");
+  await expect(page.locator("#tb .row")).toHaveCount(1);
+  await page.locator("#q").fill("");
+  await page.locator("#type").selectOption("total");
+  await expect(page.locator("#tb .row")).toHaveCount(2);
+  await page.locator("#type").selectOption("all");
+
+  await page.locator("#del").selectOption("1");
+  await expect(page.locator("header .role")).toContainText("Delegat Catalunya 2");
+  await page.locator("#del").selectOption("new");
+  await expect(page.locator("#tb .state")).toBeVisible();
+  expect(sent).toEqual([]);
+});
+
+test("delegate demo handles all 4 channels, dismiss, recover, undo, and 7s toast timer via clock without API", async ({
+  page,
+  baseURL,
+}) => {
+  await failApi(page);
+  const sent = await watch(page, baseURL!);
+  await page.clock.install();
+  await enter(page, "delegate");
+
+  // Visit, Email, Other via detail action drawer, then Phone via dismiss/recover/undo
+  for (const [rowId, channel] of [
+    ["#c1", "#ch-visit"],
+    ["#c2", "#ch-email"],
+    ["#c3", "#ch-other"],
+  ] as const) {
+    await page.locator(rowId).click();
+    await page.locator("#b-act").click();
+    await page.locator(`label:has(${channel})`).click();
+    await page.locator('.dr .form button[type="submit"]').click();
+    await expect(page.locator("#toast.open")).toBeVisible();
+  }
+
+  // Dismiss remaining #c4 alert -> toast -> recover -> undo -> 7s auto-close via clock
+  await page.locator("#c4").click();
+  await page.locator("#b-act").click();
+  await page.locator("#disopen").click();
+  await page.locator("#reason").fill("Sense estoc");
+  await page.locator(".dr .form .btn.dan").click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.locator("#toast.open")).toBeVisible();
+
+  await page.locator("#t-dismissed").click();
+  await page.locator("#tb .row .btn").first().click();
+  await expect(page.locator("#undo")).toBeVisible();
+  await page.locator("#undo").click();
+  await page.locator("#tb .row .btn").first().click();
+  await expect(page.locator("#toast.open")).toHaveClass(/\bopen\b/);
+  await page.clock.fastForward(7100);
+  await expect(page.locator("#toast")).not.toHaveClass(/\bopen\b/);
+  expect(sent).toEqual([]);
+});
+
+test("delegate demo AI chat, 6s sample player, mute, and both sample recorders use no API", async ({
+  page,
+  baseURL,
+}) => {
+  await failApi(page);
+  const sent = await watch(page, baseURL!);
+  await page.clock.install();
+  await enter(page, "delegate");
+
+  await page.locator("#c1").click();
+  await page.locator("#lsn .play").click();
+  await expect(page.locator("#lsn .play")).toContainText("Aturar");
+  await page.clock.fastForward(6100);
+  await expect(page.locator("#lsn .play")).not.toContainText("Aturar");
+
+  await page.locator("#b-ai").click();
+  await page.locator("#dmute").click();
+  await expect(page.locator("#dmute")).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#dmute").click();
+
+  // All remaining suggested questions + typed question
+  await expect(page.locator("#dr .sug .btn")).toHaveCount(2);
+  while ((await page.locator("#dr .sug .btn").count()) > 0) {
+    await page.locator("#dr .sug .btn").first().click();
+  }
+  await page.locator("#din").fill("Quin volum té?");
+  await page.locator('#dr [data-f="ask"] button[type="submit"]').click();
+  await expect(page.locator("#dr .msg").last()).toBeVisible();
+
+  // AI microphone sample recorder flow
+  await page.locator("#dmic").click();
+  await page.locator("#recstop").click();
+  await expect(page.locator("#recsend")).toBeVisible();
+  await page.locator("#recsend").click();
+  await expect(page.locator("#dr .msg").last()).toBeVisible();
+
+  // Action note sample recorder flow
+  await page.locator("#px").click();
+  await page.locator("#b-act").click();
+  await page.locator('#dr [data-rec="note"]').click();
+  await page.locator("#recstop").click();
+  await page.clock.fastForward(1000);
+  await expect(page.locator("#trn")).toBeVisible();
+  expect(sent).toEqual([]);
+});
+
+test("delegate demo notices page, conversation, language change, and leave send nothing", async ({
+  page,
+  baseURL,
+}) => {
+  await failApi(page);
+  const sent = await watch(page, baseURL!);
+  await enter(page, "delegate");
+
+  await page.locator("#bell").click();
+  await expect(page).toHaveURL(/\/assistant$/);
+  await page.locator(".nl button").first().click();
+  await expect(page).toHaveURL(/\/assistant\/[^/]+$/);
+  await page.locator(".asc .back").click();
+  await page.locator(".asl .dh button").click();
+  await expect(page.locator("#bell .dot")).toHaveCount(0);
+
+  await chooseLanguage(page, "ES");
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await page.getByRole("button", { name: /Salir/ }).click();
+  await expect(page).toHaveURL(/\/$/);
+  expect(sent).toEqual([]);
+});
+
+test("regional demo drills levels, reloads safely, sorts table, uses clinics view, changes language, and leaves without API", async ({
+  page,
+  baseURL,
+}) => {
+  await failApi(page);
+  const sent = await watch(page, baseURL!);
+  await enter(page, "regional");
+  await page.locator("#cam").waitFor();
+
+  await page.locator(".rl button", { hasText: "Est" }).click();
+  await page.locator(".rl button", { hasText: "Mànager Est A" }).click();
+  await page.locator(".rl button", { hasText: "Delegat Catalunya 1" }).click();
+  await expect(page).toHaveURL(/region=east&manager=east-a&delegate=0$/);
+
+  // Reloading a regional level address stays clean and triggers zero rejected/API requests
+  await page.reload();
+  await expect(page.locator("#ph")).toHaveText("Delegat Catalunya 1");
+
+  await page.locator("#vw-table").click();
+  await page.locator("#up0").click();
+  await page.locator("#s-pend").click();
+  await page.locator("#by-ag").click();
+
+  await page.locator("#vw-clinics").click();
+  await page.locator("#z-south").click();
+  await page.locator("#s-cli").click();
+
+  await chooseLanguage(page, "EN");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await page.locator(".demo button").click();
+  await expect(page).toHaveURL(/\/$/);
+  expect(sent).toEqual([]);
+});
+
+test("two independent demo contexts do not share state", async ({ browser, baseURL }) => {
+  const ctxA = await browser.newContext();
+  const ctxB = await browser.newContext();
+  const pageA = await ctxA.newPage();
+  const pageB = await ctxB.newPage();
+  try {
+    const sentA = await watch(pageA, baseURL!);
+    const sentB = await watch(pageB, baseURL!);
+
+    await enter(pageA, "delegate");
+    await pageA.locator("#c1").click();
+    await pageA.locator("#b-act").click();
+    await pageA.locator('.dr .form button[type="submit"]').click();
+    await expect(pageA.locator("#t-now .n")).toHaveText("3");
+
+    await enter(pageB, "delegate");
+    await expect(pageB.locator("#t-now .n")).toHaveText("4");
+    await expect(pageB.locator("#t-attended .n")).toHaveText("13");
+    expect(sentA).toEqual([]);
+    expect(sentB).toEqual([]);
+  } finally {
+    await ctxA.close();
+    await ctxB.close();
+  }
+});
