@@ -190,7 +190,8 @@ function Regional({ leave, children }: AreaProps) {
     weekAgo: (list) => {
       if (!before) return null;
       const ids = new Set(list.map((a) => a.id));
-      return realKpis(before.filter((a) => ids.has(a.id)));
+      const matched = before.filter((a) => ids.has(a.id));
+      return matched.length ? realKpis(matched) : null;
     },
     leave,
   };

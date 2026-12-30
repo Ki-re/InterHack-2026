@@ -235,10 +235,23 @@ test("signed in: null weekAgo omits marks and igual, null overdue renders em-das
   api.mode = "ok";
   const custom = structuredClone(regionalResponse);
   custom.regions[0].managers[0].agents[0].clients[1].alerts[2].dueAt = null as unknown as string;
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString();
+  for (const m of custom.regions[1].managers) {
+    for (const a of m.agents) {
+      for (const c of a.clients) {
+        for (const al of c.alerts) al.createdAt = yesterday;
+      }
+    }
+  }
   const customHandler = async (route: import("@playwright/test").Route) => route.fulfill({ json: custom });
   await page.route("**/api/regional-dashboard", customHandler);
   await page.locator(".state button").click();
   await expect(page.locator("table.tbl")).toBeVisible();
+
+  // Signed-in row where none of the alerts existed a week ago has null weekAgo (no invented delta)
+  const eastRow = page.locator(".tbl tbody tr", { hasText: "Est" });
+  await expect(eastRow.locator(".dl")).toHaveCount(0);
+  await expect(eastRow).not.toContainText("igual");
 
   // Signed-in row where dueAt is null has unknown overdue -> "—" with NO week-change mark and NO "igual"
   const southRow = page.locator(".tbl tbody tr", { hasText: "Sud" });
