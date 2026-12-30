@@ -4,10 +4,10 @@
 - Fullstack app: React 19 / Vite 6 / TypeScript / Tailwind CSS v4 frontend paired with FastAPI, async SQLAlchemy 2.0, SQLite, and Alembic backend.
 - Database migrations (`0001`–`0010`) and `back/scripts/seed_demo.py`: seed 5 regions (`north`, `east`, `south`, `canary`, `balearic`), 5 managers, 13 agents, and 600 alerts from `/app/ia_data/alerts.csv` (`IA/alerts.csv`).
 - Backend hardening and endpoints:
-  - `EXTERNAL_PROVIDERS_ENABLED` (default `false`) gates `/ai/chat`, `/audio/synthesize`, and `/audio/transcribe` behind canned responses; live provider calls require `EXTERNAL_PROVIDERS_ENABLED=true`, a valid bearer token, and a non-placeholder `JWT_SECRET_KEY` of at least 32 characters.
+  - `EXTERNAL_PROVIDERS_ENABLED` (default `false`) gates `/ai/chat`, `/audio/synthesize`, and `/audio/transcribe` behind canned responses; live provider calls require `EXTERNAL_PROVIDERS_ENABLED=true`, a staff bearer token, and a non-placeholder `JWT_SECRET_KEY` of at least 32 characters.
   - `/ai/chat`, `/audio/synthesize`, `/audio/transcribe`, and `/auth/login` are rate limited per IP (`20` requests / `60s` per worker).
   - `POST /auth/register` is disabled (`403`) unless `REGISTRATION_ENABLED=true` (default `false`).
-  - `PATCH /notifications/{id}/read` and `PATCH /notifications/read-all` require a valid bearer token.
+  - `/agents`, `/alerts`, `/notifications` and `/regional-dashboard` require a staff account and are scoped by role (see `api-contracts.md`); only a delegate marks their own notifications. Accounts are opened with `python -m scripts.create_account EMAIL`. The front end does not send a token yet.
   - Daily notification job takes a SQLite write lock (`BEGIN IMMEDIATE` with `PRAGMA busy_timeout = 5000`, logging and skipping cleanly if busy) to keep at most one unread row per unresolved alert across concurrent workers; `GET /notifications` returns the newest row per pending alert (excluding attended and dismissed alerts).
   - `GET /regional-dashboard` carries `generatedAt`, `referenceDate`, client `codCcaa`, and alert `lastOrderDate` / `predictedNextPurchase`; regional overdue counts and seven-day windows follow `response.generatedAt` (falling back to response arrival time `dataUpdatedAt` if missing or invalid), while delegate overdue counts use `dataUpdatedAt`.
   - Frontend `resolveApiBaseUrl` falls back from empty/unset `VITE_API_URL` to `/api` in production builds and `http://localhost:8000` in development.

@@ -131,6 +131,7 @@ React dashboards for delegates and regional managers
 
 Copy `.env.example` to `.env` if needed (`start.ps1` does this automatically):
 
+- `JWT_SECRET_KEY`: sign-in needs a random value of 32 characters or more; with a placeholder or a shorter one, sign-in and every data endpoint are off. `python -c "import secrets; print(secrets.token_hex(32))"` prints one.
 - `EXTERNAL_PROVIDERS_ENABLED=false` (default): AI chat and audio endpoints return canned responses without calling Gemini, ElevenLabs, or AssemblyAI. Before setting `EXTERNAL_PROVIDERS_ENABLED=true`, configure a strong random `JWT_SECRET_KEY` (at least 32 characters, not a placeholder) and review existing accounts in the `users` table.
 - `REGISTRATION_ENABLED=false` (default): keeps `POST /auth/register` closed (`403`).
 

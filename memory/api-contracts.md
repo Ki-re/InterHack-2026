@@ -3,9 +3,16 @@
 ## `GET /health`
 - Request: none.
 - Response: `{ "status": "ok" }`
+- Open: no token needed.
+
+## Accounts and roles
+- Who an account is comes from the staff tables, compared by exact address, ignoring case: an address in `sales_agents` is that delegate (`sales_delegate`), one in `regional_managers` is a regional manager (`regional_manager`). Any other account, or an address found in both, has no access.
+- Accounts are opened on the server with `python -m scripts.create_account EMAIL` (run in `back/`, needs a terminal).
+- Data endpoints and `/auth/me` answer `401` without a token, with a malformed, forged or expired one, with one issued for an earlier password, for an account that is not staff, and whenever `JWT_SECRET_KEY` is a placeholder or shorter than 32 characters.
+- `403` (`{ "detail": "Not allowed." }`): a valid staff account asking for something outside its role.
 
 ## `POST /auth/register`
-- Access: disabled (`403`) unless `REGISTRATION_ENABLED=true` (default `false`).
+- Access: disabled (`403`) unless `REGISTRATION_ENABLED=true` (default `false`). A staff address always gets that same `403`.
 - Request JSON:
   - `email: string` normalized lowercase, valid email shape.
   - `password: string` min 8, max 128.
@@ -24,9 +31,10 @@
 - Response `200`:
   - `access_token: string`
   - `token_type: "bearer"`
-  - `user: { id: number, email: string, created_at: datetime }`
+  - `user: { id: number, email: string, created_at: datetime, role: "sales_delegate" | "regional_manager", agent_id: number | null, name: string }` (`agent_id` is `null` for a manager; `name` is the staff row's)
 - Errors:
-  - `401` for invalid email or password.
+  - `401` for a wrong password, an unknown address or an account that is not staff (the same answer for all three).
+  - `503` while `JWT_SECRET_KEY` is a placeholder or shorter than 32 characters.
   - `422` for validation errors.
   - `429` with `Retry-After` above the rate limit (see below).
 
@@ -55,16 +63,17 @@
   - `502` if the Gemini API call fails.
 
 ## `PATCH /notifications/{notification_id}/read`
-- Auth: `Authorization: Bearer <token>`. Query `agent_id: int`.
+- Auth: the delegate `agent_id` names. Query `agent_id: int`.
 - Response `200`: `NotificationOut`.
-- Errors: `401` without a valid token; `404` if not found for that agent.
+- Errors: `401`; `403` for another delegate's `agent_id` or a manager; `404` if not found for that agent.
 
 ## `PATCH /notifications/read-all`
-- Auth: `Authorization: Bearer <token>`. Query `agent_id: int`.
+- Auth: the delegate `agent_id` names. Query `agent_id: int`.
 - Response `200`: `{ marked_read: int }`.
-- Errors: `401` without a valid token.
+- Errors: `401`; `403` for another delegate's `agent_id` or a manager.
 
 ## `GET /regional-dashboard`
+- Auth: regional manager. Errors: `401`; `403` for a delegate.
 - Request: none.
 - Response `200`:
   - `generatedAt: datetime`
@@ -86,6 +95,7 @@
 - Seeded regions (after migration 0005): `north` (Nord), `east` (Est), `south` (Sud), `canary` (Illes Canàries), `balearic` (Illes Balears).
 
 ## `GET /alerts`
+- Auth: staff. A delegate gets their own alerts, with or without `agent_id`; another `agent_id` is `403`.
 - Query params: `agent_id?: int` — filter alerts to a specific sales agent.
 - Response `200`: `SalesAlertResponse[]`
 - `SalesAlertResponse`:
@@ -94,15 +104,17 @@
 - Data source: `regional_alerts` JOIN `clients`, ordered by `created_at DESC`.
 
 ## `GET /agents`
+- Auth: staff. A manager gets every agent, a delegate only their own row.
 - Request: none.
 - Response `200`: `AgentResponse[]` (`id`, `name`, `email`, `zone`, `managerId`) ordered by agent id.
 
 ## `GET /notifications`
+- Auth: staff. A delegate may only ask for their own `agent_id` (`403` otherwise); a manager may read any.
 - Query params: `agent_id: int` (required).
 - Response `200`: `NotificationOut[]`, at most one item per alert (the newest row of that agent and alert, read or unread), ordered unread first, then newest first.
 - Errors: `422` when `agent_id` is missing.
 
 ## `GET /auth/me`
 - Auth: `Authorization: Bearer <token>`.
-- Response `200`: `{ id: number, email: string, created_at: datetime }`
-- Errors: `401` for missing, invalid, expired, or unknown-user token.
+- Response `200`: the `user` object of `POST /auth/login`.
+- Errors: `401` as under "Accounts and roles".
