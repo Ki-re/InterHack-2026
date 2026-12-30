@@ -1,7 +1,9 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import { blockOutside } from "./support/api";
 import { enterDemo } from "./support/session";
+import { openState, parseSize } from "./support/states";
 
 async function expectFocusRing(page: Page) {
   const ring = await page.evaluate(() => {
@@ -186,3 +188,32 @@ test("keyboard walk: regional table breadcrumbs, comparison toggle, sort headers
   await page.keyboard.press("Tab");
   await expectFocusRing(page);
 });
+
+const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"];
+const AXE_STATES = [
+  "landing",
+  "roles",
+  "login",
+  "login-error",
+  "dashboard",
+  "filters",
+  "alert",
+  "act",
+  "dismiss",
+  "data",
+  "ai",
+  "assistant",
+  "chat",
+  "regional",
+  "table",
+  "clinics",
+] as const;
+
+for (const stateName of AXE_STATES) {
+  test(`axe (wcag22aa): ${stateName}`, async ({ page, baseURL }) => {
+    await page.setViewportSize(parseSize("1440x900"));
+    await openState(page, baseURL!, stateName, "ca");
+    const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+    expect(results.violations).toEqual([]);
+  });
+}
