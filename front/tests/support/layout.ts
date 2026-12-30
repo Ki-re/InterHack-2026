@@ -26,6 +26,14 @@ const LANDING_HASHES = new Set([
   "#team",
 ]);
 
+const ALLOWED_EXTERNAL = new Set([
+  "https://github.com/Ki-re",
+  "https://github.com/Yearsuck",
+  "https://github.com/Alvaroost8",
+  "https://github.com/Ki-re/InterHack-2026",
+  "https://github.com/Ki-re/InterHack-2026/",
+]);
+
 export function isValidHref(href: string, baseURL: string): boolean {
   if (!href) return false;
   if (href.startsWith("#")) return LANDING_HASHES.has(href);
@@ -37,7 +45,7 @@ export function isValidHref(href: string, baseURL: string): boolean {
   }
   const baseOrigin = new URL(baseURL).origin;
   if (url.origin !== baseOrigin) {
-    return url.origin === "https://github.com";
+    return ALLOWED_EXTERNAL.has(url.href);
   }
   if (url.pathname === "/" && url.hash) {
     return LANDING_HASHES.has(url.hash);
