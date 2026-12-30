@@ -1,3 +1,4 @@
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -8,6 +9,7 @@ from app.llm.schemas import ChatRequest, ChatResponse
 from app.llm.service import get_ai_response
 from app.services.auth import providers_allowed
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/ai", tags=["ai"])
 
 _DEMO_ANSWERS = {
@@ -51,5 +53,6 @@ async def chat(
             lang=request.lang,
         )
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        logger.exception("AI provider request failed")
+        raise HTTPException(status_code=502, detail="AI provider request failed.") from exc
     return ChatResponse(response=response_text)

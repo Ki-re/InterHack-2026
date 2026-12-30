@@ -1,5 +1,6 @@
 import asyncio
 import io
+import logging
 import wave
 from typing import Annotated
 
@@ -7,15 +8,17 @@ import assemblyai as aai
 from elevenlabs.client import ElevenLabs
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
 from app.core.rate_limit import rate_limit
 from app.services.auth import providers_allowed
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/audio", tags=["audio"])
 
 ELEVENLABS_MODEL = "eleven_multilingual_v2"
+MAX_AUDIO_BYTES = 10 * 1024 * 1024
 
 
 DEMO_TRANSCRIPT = "Transcripción de demostración: el audio no se ha procesado."
@@ -33,8 +36,8 @@ def _silent_wav() -> bytes:
 
 
 class SynthesizeRequest(BaseModel):
-    text: str
-    lang: str = "es"
+    text: str = Field(max_length=5000)
+    lang: str = Field(default="es", max_length=32)
 
 
 @router.post("/transcribe", dependencies=[Depends(rate_limit)])
@@ -42,13 +45,15 @@ async def transcribe(
     file: UploadFile,
     allowed: Annotated[bool, Depends(providers_allowed)],
 ) -> dict[str, str]:
+    audio_bytes = await file.read(MAX_AUDIO_BYTES + 1)
+    if len(audio_bytes) > MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=413, detail="Audio file exceeds the 10 MB limit.")
+
     settings = get_settings()
     if not allowed:
         return {"text": DEMO_TRANSCRIPT}
     if not settings.assemblyai_api_key:
         raise HTTPException(status_code=503, detail="STT not configured")
-
-    audio_bytes = await file.read()
 
     def _transcribe() -> str:
         aai.settings.api_key = settings.assemblyai_api_key
@@ -61,7 +66,11 @@ async def transcribe(
             raise RuntimeError(transcript.error)
         return transcript.text or ""
 
-    text = await asyncio.to_thread(_transcribe)
+    try:
+        text = await asyncio.to_thread(_transcribe)
+    except Exception as exc:
+        logger.exception("STT provider request failed")
+        raise HTTPException(status_code=502, detail="Speech transcription provider failed.") from exc
     return {"text": text}
 
 
@@ -91,7 +100,11 @@ async def synthesize(
         )
         return b"".join(chunks)
 
-    audio_bytes = await asyncio.to_thread(_synthesize)
+    try:
+        audio_bytes = await asyncio.to_thread(_synthesize)
+    except Exception as exc:
+        logger.exception("TTS provider request failed")
+        raise HTTPException(status_code=502, detail="Speech synthesis provider failed.") from exc
 
     return StreamingResponse(
         iter([audio_bytes]),

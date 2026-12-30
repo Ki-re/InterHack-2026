@@ -167,3 +167,81 @@ def test_login_is_rate_limited(db_client, env):
     for _ in range(rate_limit.MAX_REQUESTS):
         assert db_client.post("/auth/login", json=ACCOUNT).status_code == 401
     assert db_client.post("/auth/login", json=ACCOUNT).status_code == 429
+
+
+def test_provider_failures_return_fixed_502_without_exception_text(db_client, env, calls, caplog):
+    headers = bearer(token_for(db_client, env))
+    chat = db_client.post("/ai/chat", json=CHAT, headers=headers)
+    speech = db_client.post("/audio/synthesize", json={"text": "hola"}, headers=headers)
+    transcript = db_client.post(
+        "/audio/transcribe",
+        files={"file": ("a.webm", b"x")},
+        headers=headers,
+    )
+    assert calls == ["chat", "synthesize", "transcribe"]
+    for res, secret_text in (
+        (chat, "chat reached"),
+        (speech, "synthesize reached"),
+        (transcript, "transcribe reached"),
+    ):
+        assert res.status_code == 502
+        assert secret_text not in res.text
+    assert "chat reached" in caplog.text
+    assert "synthesize reached" in caplog.text
+    assert "transcribe reached" in caplog.text
+
+
+def test_input_length_and_transcribe_10mb_limits(db_client, env):
+    env(EXTERNAL_PROVIDERS_ENABLED="false")
+    too_long_chat = {**CHAT, "question": "q" * 2001}
+    assert db_client.post("/ai/chat", json=too_long_chat).status_code == 422
+
+    too_many_history = {
+        **CHAT,
+        "history": [{"role": "user", "content": "ok"} for _ in range(41)],
+    }
+    assert db_client.post("/ai/chat", json=too_many_history).status_code == 422
+
+    too_long_msg = {**CHAT, "history": [{"role": "user", "content": "m" * 8001}]}
+    assert db_client.post("/ai/chat", json=too_long_msg).status_code == 422
+
+    too_long_ctx = {**CHAT, "alert": {**CHAT["alert"], "alertContextJson": "c" * 8001}}
+    assert db_client.post("/ai/chat", json=too_long_ctx).status_code == 422
+
+    too_long_expl = {**CHAT, "alert": {**CHAT["alert"], "explanation": "e" * 8001}}
+    assert db_client.post("/ai/chat", json=too_long_expl).status_code == 422
+
+    valid_max_chat = {
+        "alert": {**CHAT["alert"], "alertContextJson": "c" * 8000, "explanation": "e" * 8000},
+        "history": [{"role": "user", "content": "m" * 8000} for _ in range(40)],
+        "question": "q" * 2000,
+    }
+    assert db_client.post("/ai/chat", json=valid_max_chat).status_code == 200
+
+    assert db_client.post("/audio/synthesize", json={"text": "t" * 5001}).status_code == 422
+    assert db_client.post("/audio/synthesize", json={"text": "t" * 5000}).status_code == 200
+
+    oversized = b"x" * (10 * 1024 * 1024 + 1)
+    assert (
+        db_client.post("/audio/transcribe", files={"file": ("big.webm", oversized)}).status_code == 413
+    )
+    exact_10mb = b"x" * (10 * 1024 * 1024)
+    assert (
+        db_client.post("/audio/transcribe", files={"file": ("ok.webm", exact_10mb)}).status_code == 200
+    )
+
+
+def test_rate_limit_groups_ipv6_by_slash_64_and_keeps_unparseable(db_client, env):
+    env(EXTERNAL_PROVIDERS_ENABLED="false")
+
+    def post(ip):
+        return db_client.post("/ai/chat", json=CHAT, headers={"X-Forwarded-For": ip})
+
+    for i in range(rate_limit.MAX_REQUESTS):
+        assert post(f"2001:db8:abcd:12::{i + 1}").status_code == 200
+    assert post("2001:db8:abcd:12:ffff::99").status_code == 429
+    assert post("2001:db8:abcd:13::1").status_code == 200
+
+    for _ in range(rate_limit.MAX_REQUESTS):
+        assert post("not-an-ip").status_code == 200
+    assert post("not-an-ip").status_code == 429
