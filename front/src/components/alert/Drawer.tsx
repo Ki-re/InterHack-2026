@@ -327,7 +327,7 @@ export function Drawer() {
               />
             ))}
           {isData && alert && workspace && <DataPane alert={alert} today={workspace.today} />}
-          {isAi && alert && <Chat alert={alert} prefix="d" active={open} />}
+          {isAi && alert && <Chat key={alert.id} alert={alert} prefix="d" active={open} />}
         </div>
       </div>
     </>

@@ -119,6 +119,62 @@ test("unsaved note persists across close/reopen on the same alert and clears whe
   await expect(page.locator("#res-positive")).toBeChecked();
 });
 
+test("drawer AI draft clears between alerts while each alert keeps its conversation and handles an answer on the way (demo and signed in)", async ({
+  page,
+  baseURL,
+}) => {
+  await enterDemo(page, "delegate");
+  await page.locator("#c1").click();
+  await page.locator("#b-ai").click();
+  await page.locator("#dmic").click();
+  await page.locator("#recstop").click();
+  await page.locator("#recsend").click();
+  await expect(page.locator("#dr .msg")).toHaveCount(4);
+  await page.locator("#din").fill("Pregunta no enviada 1");
+  await page.locator("#px").click();
+
+  await page.locator("main .back").click();
+  await page.locator("#c2").click();
+  await page.locator("#b-ai").click();
+  await expect(page.locator("#din")).toHaveValue("");
+  await expect(page.locator("#dr .msg")).toHaveCount(2);
+  await page.locator("#din").fill("Sobre aquesta?");
+  await page.locator('#dr [data-f="ask"] button[type="submit"]').click();
+  await expect(page.locator("#dr .msg").last()).toContainText("Clínica Demo 002");
+  await expect(page.locator("#dr .chat")).not.toContainText("Pregunta no enviada 1");
+
+  await page.locator("#px").click();
+  await page.locator("main .back").click();
+  await page.locator("#c1").click();
+  await page.locator("#b-ai").click();
+  await expect(page.locator("#dr .msg")).toHaveCount(4);
+
+  // Signed-in
+  await mockApi(page, baseURL!);
+  await openPreviewAlert(page, "9");
+  await page.locator("#b-ai").click();
+  await page.locator("#dr .sug .btn").first().click();
+  await expect(page.locator("#dr .msg")).toHaveCount(4);
+  await page.locator("#din").fill("Esborrany signat 1");
+  await page.locator("#px").click();
+
+  await page.locator("main .back").click();
+  await page.locator("#c12").click();
+  await page.locator("#b-ai").click();
+  await expect(page.locator("#din")).toHaveValue("");
+  await expect(page.locator("#dr .msg")).toHaveCount(2);
+  await page.locator("#din").fill("Estat?");
+  await page.locator('#dr [data-f="ask"] button[type="submit"]').click();
+  await expect(page.locator("#dr .msg").last()).toContainText("Clínica de prova 012");
+  await expect(page.locator("#dr .chat")).not.toContainText("Esborrany signat 1");
+
+  await page.locator("#px").click();
+  await page.locator("main .back").click();
+  await page.locator("#c9").click();
+  await page.locator("#b-ai").click();
+  await expect(page.locator("#dr .msg")).toHaveCount(4);
+});
+
 test("supports all four channels, hides result/note when no contact, keeps open, and saves literal notes", async ({
   page,
 }) => {
