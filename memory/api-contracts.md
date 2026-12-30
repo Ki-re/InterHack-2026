@@ -33,7 +33,7 @@
   - `token_type: "bearer"`
   - `user: { id: number, email: string, created_at: datetime, role: "sales_delegate" | "regional_manager", agent_id: number | null, name: string }` (`agent_id` is `null` for a manager; `name` is the staff row's)
 - Errors:
-  - `401` for a wrong password, an unknown address or an account that is not staff (the same answer for all three).
+  - `401` for a wrong password, an unknown address or an account that is not staff (the same answer for all of these, and for an account whose stored password hash has another iteration count).
   - `503` while `JWT_SECRET_KEY` is a placeholder or shorter than 32 characters.
   - `422` for validation errors.
   - `429` with `Retry-After` above the rate limit (see below).

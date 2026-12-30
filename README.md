@@ -115,7 +115,7 @@ React dashboards for delegates and regional managers
 ## Main User Flows
 
 1. Open `/` or `/demo` to explore the public demo in Catalan (`ca`), Spanish (`es`), or English (`en`) as either a sales delegate or regional manager — completely in browser memory with no backend calls.
-2. Or visit `/login` to select a trial role for the backend-backed workspace (`/dashboard` for sales delegates, `/regional-dashboard` for regional managers).
+2. Or sign in at `/login` with a staff account (see [Accounts and roles](#accounts-and-roles)) for the backend-backed workspace: a sales delegate lands on `/dashboard` with their own data, a regional manager on `/regional-dashboard`. Actions and read marks there change the screen only; they are not saved.
 3. Review alerts, filter by client or churn type, record follow-ups or dismiss/reopen alerts with undo, and ask alert-context questions in `/assistant`.
 4. Drill through regional execution KPIs across regions, managers, autonomous communities, delegates, and clinics at risk on `/regional-dashboard`, `/regional-dashboard/table`, and `/regional-dashboard/clinics`.
 
@@ -134,6 +134,18 @@ Copy `.env.example` to `.env` if needed (`start.ps1` does this automatically):
 - `JWT_SECRET_KEY`: sign-in needs a random value of 32 characters or more; with a placeholder or a shorter one, sign-in and every data endpoint are off. `python -c "import secrets; print(secrets.token_hex(32))"` prints one.
 - `EXTERNAL_PROVIDERS_ENABLED=false` (default): AI chat and audio endpoints return canned responses without calling Gemini, ElevenLabs, or AssemblyAI. Before setting `EXTERNAL_PROVIDERS_ENABLED=true`, configure a strong random `JWT_SECRET_KEY` (at least 32 characters, not a placeholder) and review existing accounts in the `users` table.
 - `REGISTRATION_ENABLED=false` (default): keeps `POST /auth/register` closed (`403`).
+
+### Accounts and roles
+
+Who an account is comes from the staff tables: an address in `sales_agents` is that delegate, one in `regional_managers` is a regional manager. No other account can sign in or read data.
+
+Accounts are opened on the server, and passwords (8 to 128 characters) are set, with a command that asks for the password on the terminal:
+
+```powershell
+docker compose exec backend python -m scripts.create_account <staff address>   # without -T
+```
+
+Without Docker, run `python -m scripts.create_account <staff address>` in `back/`. Run it again to give an account a new password; that also ends its open sessions.
 
 ### Start
 
@@ -199,7 +211,6 @@ scripts/    project automation
 ## Future Work
 
 - Connect the alert pipeline to a scheduled production data source.
-- Replace mocked frontend role auth with backend authorization.
 - Add CRM and marketing automation export hooks.
 - Add automated regression tests for alert generation and KPI aggregation.
 - Feed commercial outcomes back into model tuning and false-positive reduction.

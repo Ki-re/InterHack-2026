@@ -34,10 +34,11 @@
 - Provider calls (`/ai/chat`, `/audio/synthesize`, `/audio/transcribe`) are gated by `EXTERNAL_PROVIDERS_ENABLED` (default `false` returns canned responses). Without a valid bearer token, requests receive the canned demo response ("no token means demo").
 - When `EXTERNAL_PROVIDERS_ENABLED=true`, live provider calls also require `JWT_SECRET_KEY` to be at least 32 characters and not a published placeholder.
 - Rate limit is in-process and stdlib only, keyed on `X-Forwarded-For` / client host.
-- Frontend trial/demo sign-in on `/login` stores the selected role session (`sales_delegate` or `regional_manager`) in `localStorage` under `inibsa.salesDelegateSession`, as indicated by the login screen's trial notice.
+- PBKDF2 uses 600000 iterations and `verify_password` refuses any other count; `scripts/create_account.py` sets the password again.
+- The front end keeps token and user in `localStorage["inibsa.salesDelegateSession"]`. A `401` navigates nowhere by itself: it ends the session and the route guard leads to `/login`. A tab whose stored session disappears or changes drops its own session rather than adopting the other one.
 
 ## Public Demo and Redesign
-- Public `/` is a four-section scrolling editorial landing page (`Landing`, `HowItWorks`, `Models`, `Team`) tracked via `IntersectionObserver` (`useSections.ts`) with section hash jumps (`#landing`, `#how`/`#landing-2`, `#models`/`#landing-3`, `#team`/`#landing-4`), while `/demo` opens the role chooser modal and `/login` hosts the trial role selector.
+- Public `/` is a four-section scrolling editorial landing page (`Landing`, `HowItWorks`, `Models`, `Team`) tracked via `IntersectionObserver` (`useSections.ts`) with section hash jumps (`#landing`, `#how`/`#landing-2`, `#models`/`#landing-3`, `#team`/`#landing-4`), while `/demo` opens the role chooser modal and `/login` hosts the sign-in form.
 - The demo has no backend: `front/src/demo/` builds the 600 dental-clinic alerts, organization hierarchy, KPIs, notices, and assistant answers locally in the browser (`sessionStorage["keepinibsa.demo"]`), performing zero API requests and leaving user actions in memory.
 - Theme: `color-scheme: light` following `front/src/styles/design.css`, replacing the earlier dark variant tokens; the design stylesheet is kept intact as a single file.
 - Motion: `front/src/lib/motion.ts` and `front/src/lib/navigate.ts` coordinate View Transitions (`data-dir`, `html.mor` shared-element morphs between list and alert detail) and WAAPI level slides on `/regional-dashboard`, falling back cleanly when `prefers-reduced-motion: reduce` is active. History entry index stays synced via `router.subscribe(() => rememberEntry())`.
