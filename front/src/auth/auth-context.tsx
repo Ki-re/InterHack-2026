@@ -65,6 +65,8 @@ function readStoredSession(): StoredSession | null {
   }
 }
 
+export const hasStoredSession = () => readStoredSession() !== null;
+
 function createMockUser(email: string, role: UserRole): AuthUser {
   return {
     id: role === "regional_manager" ? "regional-001" : "delegate-001",

@@ -28,15 +28,39 @@ function readUrlDemo(): DemoRole | null {
   }
 }
 
+function persist(role: DemoRole | null) {
+  try {
+    if (role) sessionStorage.setItem(KEY, role);
+    else sessionStorage.removeItem(KEY);
+  } catch {
+    // blocked: `current` or `history.state` keeps it
+  }
+}
+
+export function historyDemo(): DemoRole | null {
+  if (typeof window === "undefined") return null;
+  const raw = (window.history.state as { demo?: unknown } | null)?.demo;
+  return raw === "delegate" || raw === "regional" ? raw : null;
+}
+
+export function markDemoHistory(role: DemoRole) {
+  if (typeof window === "undefined") return;
+  const state = window.history.state;
+  if (state && typeof state === "object" && (state as { demo?: unknown }).demo === role) return;
+  const next = state && typeof state === "object" ? { ...state, demo: role } : { demo: role };
+  window.history.replaceState(next, "");
+}
+
 function stored(): DemoRole | null {
   const fromUrl = readUrlDemo();
   if (fromUrl) {
-    try {
-      sessionStorage.setItem(KEY, fromUrl);
-    } catch {
-      // blocked: `current` keeps it
-    }
+    persist(fromUrl);
     return fromUrl;
+  }
+  const fromHistory = historyDemo();
+  if (fromHistory) {
+    persist(fromHistory);
+    return fromHistory;
   }
   try {
     const value = sessionStorage.getItem(KEY);
@@ -47,13 +71,9 @@ function stored(): DemoRole | null {
 }
 
 function set(role: DemoRole | null) {
+  if (current === role) return;
   current = role;
-  try {
-    if (role) sessionStorage.setItem(KEY, role);
-    else sessionStorage.removeItem(KEY);
-  } catch {
-    // blocked: `current` keeps it
-  }
+  persist(role);
   listeners.forEach((listener) => listener());
 }
 

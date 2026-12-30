@@ -10,7 +10,7 @@ import {
   useLocation,
 } from "react-router-dom";
 
-import { useAuth } from "@/auth/auth-context";
+import { hasStoredSession, useAuth } from "@/auth/auth-context";
 import { NO_FILTER } from "@/components/alerts/Filters";
 import { AppShell } from "@/components/shell/AppShell";
 import { Bell } from "@/components/shell/Header";
@@ -18,7 +18,7 @@ import { Stage } from "@/components/shell/Stage";
 import { type View } from "@/components/shell/ViewSwitch";
 import { LanguageProvider, useTranslation } from "@/contexts/LanguageContext";
 import { DemoWorkspace } from "@/demo/DemoWorkspace";
-import { useDemoRole } from "@/demo/session";
+import { demoRole, endDemo, historyDemo, markDemoHistory, startDemo, useDemoRole } from "@/demo/session";
 import { parseLevel, writeLevel } from "@/domain/levels";
 import { rememberEntry, watchHistory } from "@/lib/navigate";
 import { AlertDetail } from "@/pages/AlertDetail";
@@ -31,6 +31,12 @@ import { Clinics } from "@/components/regional/Clinics";
 import { RegionalTable } from "@/components/regional/Table";
 import { RealWorkspace } from "@/workspace/RealWorkspace";
 import { useWorkspace } from "@/workspace/WorkspaceContext";
+
+const hadEntry =
+  typeof window !== "undefined" &&
+  window.history.state !== null &&
+  typeof window.history.state === "object" &&
+  "idx" in window.history.state;
 
 watchHistory();
 
@@ -71,7 +77,33 @@ const router = createBrowserRouter(
   ),
 );
 
-router.subscribe(() => rememberEntry());
+const isInnerPath = (pathname: string) =>
+  pathname === "/dashboard" ||
+  pathname.startsWith("/dashboard/") ||
+  pathname === "/assistant" ||
+  pathname.startsWith("/assistant/") ||
+  pathname === "/regional-dashboard" ||
+  pathname.startsWith("/regional-dashboard/");
+
+function syncDemoHistory(isPop: boolean, pathname: string) {
+  if (!isInnerPath(pathname)) return;
+  if (isPop) {
+    const mark = historyDemo();
+    if (mark) startDemo(mark);
+    else if (demoRole() && hasStoredSession()) endDemo();
+  }
+  const active = demoRole();
+  if (active) markDemoHistory(active);
+}
+
+syncDemoHistory(hadEntry, router.state.location.pathname);
+
+router.subscribe((state) => {
+  rememberEntry();
+  if (state.navigation.state === "idle") {
+    syncDemoHistory(state.historyAction === "POP", state.location.pathname);
+  }
+});
 
 export function App() {
   return <RouterProvider router={router} />;

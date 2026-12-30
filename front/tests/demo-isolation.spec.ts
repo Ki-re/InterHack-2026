@@ -665,3 +665,117 @@ test("a demo alert of the second delegate survives a reload on detail and assist
   await expect(page.locator(".state h2")).toHaveText("Aquesta alerta no existeix");
   expect(sent).toEqual([]);
 });
+
+test("history entries keep demo or session identity across Back, Forward, and blocked storage reload in both roles", async ({
+  page,
+  baseURL,
+}) => {
+  for (const [savedRole, demoRole, demoInner, sessionPath, sessionRoleText] of [
+    ["sales_delegate", "delegate", "#c1", "/dashboard", "Delegat de prova 1"],
+    ["regional_manager", "regional", "#vw-table", "/regional-dashboard", "Direcció regional"],
+  ] as const) {
+    const api = await mockApi(page, baseURL!);
+    await seedSession(page, savedRole);
+
+    // 1. Saved session inner page -> Landing -> Demo Chooser -> Enter Demo -> Back past Landing restores session
+    await page.goto(sessionPath);
+    await expect(page.locator(".hd .role")).toContainText(sessionRoleText);
+    const beforeDemoCount = api.requests.length;
+
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1, name: /Cada clínica compra amb un ritme\./ })).toBeVisible();
+    await page.locator("#hroles").click();
+    await expect(page).toHaveURL(/\/demo$/);
+    await page.getByRole("button", { name: BUTTON[demoRole] }).locator(".btn").click();
+    await expect(page).toHaveURL(new RegExp(`${HOME[demoRole]}$`));
+    await expect(page.locator(".demo")).toContainText(LABEL);
+    api.requests.length = 0;
+
+    // Step deeper inside demo, verify history.state preserves router fields + demo, Exit demo -> Back restores demo -> Forward returns to Landing
+    await page.locator(demoInner).click();
+    await expect(page.locator(".demo")).toContainText(LABEL);
+    expect(await page.evaluate(() => window.history.state)).toMatchObject({ demo: demoRole });
+    expect(await page.evaluate(() => Object.keys(window.history.state ?? {}))).toEqual(
+      expect.arrayContaining(["usr", "key", "idx", "demo"]),
+    );
+    await leave(page);
+    expect(await page.evaluate(() => window.history.state?.demo ?? null)).toBeNull();
+    await page.goBack();
+    await expect(page.locator(".demo")).toContainText(LABEL);
+    expect(api.requests).toEqual([]);
+    await page.goForward();
+    await expect(page).toHaveURL(/\/$/);
+
+    // Back past landing and chooser to the signed-in session entry ends demo and shows backend data
+    await page.goBack();
+    await expect(page.locator(".demo")).toContainText(LABEL);
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${HOME[demoRole]}$`));
+    await page.goBack();
+    await expect(page).toHaveURL(/\/demo$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/$/);
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${sessionPath}$`));
+    await expect(page.locator(".demo")).not.toContainText(LABEL);
+    await expect(page.locator(".demo")).toContainText("Sessió de prova:");
+    await expect(page.locator(".hd .role")).toContainText(sessionRoleText);
+
+    // 2. Ctrl-click Exit -> Back -> check specifically on delegate alert 1 and regional table
+    await page.goto("/demo");
+    await page.getByRole("button", { name: BUTTON[demoRole] }).locator(".btn").click();
+    await expect(page).toHaveURL(new RegExp(`${HOME[demoRole]}$`));
+    api.requests.length = 0;
+    const popupPromise = page.context().waitForEvent("page");
+    await page.locator(demoInner).click({ modifiers: ["Control"] });
+    const tab = await popupPromise;
+    await expect(tab.locator(".demo")).toContainText(LABEL);
+    await leave(tab);
+    await tab.goBack();
+    await expect(tab.locator(".demo")).toContainText(LABEL);
+    if (demoRole === "delegate") {
+      await expect(tab).toHaveURL(/\/dashboard\/alerts\/1$/);
+      await expect(tab.locator(".who1 .nm")).not.toHaveText("Clínica de prova 1");
+    } else {
+      await expect(tab).toHaveURL(/\/regional-dashboard\/table$/);
+    }
+    expect(api.requests).toEqual([]);
+    await tab.close();
+
+    // 3. Blocked sessionStorage.setItem: Ctrl-click new tab -> reload preserves demo with 0 API requests
+    const blockedContext = await page.context().browser()!.newContext({ baseURL });
+    const blockedPage = await blockedContext.newPage();
+    const blockedApi = await mockApi(blockedPage, baseURL!);
+    await blockedPage.addInitScript((role) => {
+      localStorage.setItem(
+        "keepinibsa_demo_session",
+        JSON.stringify({ token: "mock-token", user: { id: 1, name: "Test", email: "t@e.st", role, region: null, delegateId: 1 } }),
+      );
+      const origSet = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k: string, v: string) {
+        if (this === window.sessionStorage) throw new DOMException("QuotaExceededError", "QuotaExceededError");
+        return origSet.call(this, k, v);
+      };
+    }, savedRole);
+    await blockedPage.goto(`/demo`);
+    await blockedPage.getByRole("button", { name: BUTTON[demoRole] }).locator(".btn").click();
+    await expect(blockedPage).toHaveURL(new RegExp(`${HOME[demoRole]}$`));
+    blockedApi.requests.length = 0;
+
+    const blockedTabPromise = blockedContext.waitForEvent("page");
+    await blockedPage.locator(demoInner).click({ modifiers: ["Control"] });
+    const blockedTab = await blockedTabPromise;
+    await expect(blockedTab.locator(".demo")).toContainText(LABEL);
+    await blockedTab.reload();
+    await expect(blockedTab.locator(".demo")).toContainText(LABEL);
+    expect(blockedApi.requests).toEqual([]);
+    await blockedContext.close();
+
+    expect(beforeDemoCount).toBeGreaterThan(0);
+
+    await page.evaluate(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+    });
+  }
+});

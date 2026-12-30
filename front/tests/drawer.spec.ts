@@ -11,6 +11,11 @@ async function openPreviewAlert(page: Page, id = "1") {
   await seedSession(page, "sales_delegate");
   await page.addInitScript(() => {
     sessionStorage.removeItem("keepinibsa.demo");
+    if (history.state && typeof history.state === "object" && "demo" in history.state) {
+      const next = { ...history.state };
+      delete next.demo;
+      history.replaceState(next, "");
+    }
     localStorage.setItem("app_lang", "ca");
   });
   await page.goto(`/dashboard/alerts/${id}`);

@@ -12,6 +12,11 @@ async function openPreviewAlert(page: Page, id: string, lang = "ca") {
   await seedSession(page, "sales_delegate");
   await page.addInitScript((l) => {
     sessionStorage.removeItem("keepinibsa.demo");
+    if (history.state && typeof history.state === "object" && "demo" in history.state) {
+      const next = { ...history.state };
+      delete next.demo;
+      history.replaceState(next, "");
+    }
     localStorage.setItem("app_lang", l);
   }, lang);
   await page.goto(`/dashboard/alerts/${id}`);
@@ -599,6 +604,11 @@ test("signed-in notices: 0, 1 and 40 rows, one notice per alert without emoji, p
   await seedSession(page, "sales_delegate");
   await page.addInitScript(() => {
     sessionStorage.removeItem("keepinibsa.demo");
+    if (history.state && typeof history.state === "object" && "demo" in history.state) {
+      const next = { ...history.state };
+      delete next.demo;
+      history.replaceState(next, "");
+    }
     localStorage.setItem("app_lang", "ca");
   });
   await page.goto("/assistant");
