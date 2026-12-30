@@ -761,3 +761,40 @@ test("note voice flow: closing drawer or switching alert mid-transcription clear
     [],
   );
 });
+
+test("double click on Guardar and Descartar records only one action", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await enterDemo(page, "delegate");
+  await page.locator("#c1").click();
+  await page.locator("#b-data").click();
+  const initialCount = await page.locator("#dr .hist li").count();
+  await page.locator("#px").click();
+
+  // Double click Guardar
+  await page.locator("#b-act").click();
+  await page.locator('.dr .form button[type="submit"]').dblclick();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByRole("tab").locator(".n")).toHaveText(["3", "6", "14", "1"]);
+  await page.locator("#t-attended").click();
+  await page.locator("#c1").click();
+  await page.locator("#b-data").click();
+  await expect(page.locator("#dr .hist li")).toHaveCount(initialCount + 1);
+  await page.locator("#px").click();
+
+  // Double click Descartar on alert 2
+  await page.locator("main .back").click();
+  await page.locator("#t-now").click();
+  await page.locator("#c2").click();
+  await page.locator("#b-data").click();
+  const initialCount2 = await page.locator("#dr .hist li").count();
+  await page.locator("#px").click();
+
+  await page.locator("#b-act").click();
+  await page.locator("#disopen").click();
+  await page.locator(".dr .form .btn.dan").dblclick();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.locator("#t-dismissed").click();
+  await page.locator("#c2").click();
+  await page.locator("#b-data").click();
+  await expect(page.locator("#dr .hist li")).toHaveCount(initialCount2 + 1);
+});

@@ -56,7 +56,12 @@ export function useDrawer() {
 
 function alertIdFromPath(pathname: string): string | null {
   const match = pathname.match(/^\/dashboard\/alerts\/([^/]+)$/);
-  return match ? decodeURIComponent(match[1]) : null;
+  if (!match) return null;
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
 }
 
 /** Holds which alert and pane the shell drawer displays, plus the unsaved note per alert. */
@@ -205,6 +210,7 @@ export function Drawer() {
   const bodyRef = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
   const wasDismissing = useRef(false);
+  const submittedRef = useRef(false);
 
   const alert = target && workspace ? workspace.alerts.find((a) => a.id === target.alertId) : undefined;
   const activeDraft =
@@ -215,6 +221,7 @@ export function Drawer() {
   useLayoutEffect(() => {
     const root = drawerRef.current;
     if (open && !wasOpen.current) {
+      submittedRef.current = false;
       if (bodyRef.current) bodyRef.current.scrollTop = 0;
       const selector =
         target?.pane === "ai" ? "#din" : target?.pane === "act" ? `#ch-${activeDraft.channel}` : "#px";
@@ -244,14 +251,16 @@ export function Drawer() {
   }
 
   function handleSave() {
-    if (!workspace || !alert) return;
+    if (!workspace || !alert || !open || submittedRef.current) return;
+    submittedRef.current = true;
     const statusKey = activeDraft.keepOpen ? "kept_open" : "closed";
     const message = `${t("ui.action.saved")}. ${alert.clinicName}: ${t(`changelog.${statusKey}`).toLowerCase()}.`;
     finishToList(alert.id, activeDraft, activeReason, message, workspace.record(alert.id, activeDraft));
   }
 
   function handleDismiss() {
-    if (!workspace || !alert) return;
+    if (!workspace || !alert || !open || submittedRef.current) return;
+    submittedRef.current = true;
     const undo = workspace.dismiss(alert.id, activeReason);
     finishToList(
       alert.id,

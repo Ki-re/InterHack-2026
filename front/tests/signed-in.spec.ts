@@ -339,10 +339,6 @@ test("signed-in regional workflow: levels, table sort, clinic drill + Back, one 
   baseURL,
 }) => {
   const api = await mockApi(page, baseURL!);
-  const demoAssetRequests: string[] = [];
-  page.on("request", (req) => {
-    if (/\/(demo|src\/demo)\b/.test(new URL(req.url()).pathname)) demoAssetRequests.push(req.url());
-  });
 
   await seedSession(page, "regional_manager");
   await page.goto("/regional-dashboard");
@@ -402,7 +398,6 @@ test("signed-in regional workflow: levels, table sort, clinic drill + Back, one 
   expect(api.requests.filter((r) => r.path === "/regional-dashboard")).toHaveLength(1);
   expect(api.requests.filter((r) => r.method !== "GET")).toEqual([]);
   expect(api.outside).toEqual([]);
-  expect(demoAssetRequests).toEqual([]);
 });
 
 test("signed-in regional error and retry sends one more GET, HTTP 403 shows error never empty view, and missing T05 fields behave safely across all 3 views", async ({

@@ -21,7 +21,7 @@ test.beforeEach(async ({ page, baseURL }) => {
   await blockOutside(page, baseURL!);
 });
 
-test("demo alert 1 reads 37 days late, has the delay line, disabled drawer buttons, and passes axe", async ({
+test("demo alert 1 reads 37 days late, has the delay line, enabled drawer buttons, and passes axe", async ({
   page,
 }) => {
   await enterDemo(page, "delegate");
@@ -197,7 +197,16 @@ test("an unknown id and a signed-in id of another delegate show alert_missing wi
   page,
   baseURL,
 }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(err.message));
   await enterDemo(page, "delegate");
+  await page.evaluate(() => {
+    history.pushState({ usr: null, key: "bad-id", idx: history.state.idx + 1 }, "", "/dashboard/alerts/%E0");
+    dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
+  });
+  await expect(page.locator(".state h2")).toHaveText("Aquesta alerta no existeix");
+  expect(errors).toEqual([]);
+
   await page.goto("/dashboard/alerts/999999");
   await expect(page.locator(".state h2")).toHaveText("Aquesta alerta no existeix");
   await expect(page.locator(".state p")).toHaveText("Pot ser d’un altre delegat. Torna a la llista per triar-ne una.");
