@@ -672,3 +672,37 @@ test("HowItWorks sets aria-expanded only when narrow and uses aria-current=step 
   await expect(page.locator("#stp0")).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator("#stp1")).toHaveAttribute("aria-expanded", "false");
 });
+
+test("a figure of how it works is as wide as its value, so its label never squeezes the step's text", async ({
+  page,
+}) => {
+  for (const [width, height] of [
+    [1440, 900],
+    [390, 844],
+    [360, 740],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/#how");
+    for (const lang of ["ca", "es", "en"] as const) {
+      await page.locator(`.lang button[lang="${lang}"]`).click();
+      if (!(await page.locator("#sp1").isVisible())) await page.locator("#stp1").click();
+      const { figure, value, text, gap } = await page.locator("#sp1").evaluate((step) => {
+        const box = (selector: string) => step.querySelector(selector)!.getBoundingClientRect();
+        const value = step.querySelector(".fig b")!;
+        const range = document.createRange();
+        range.selectNodeContents(value);
+        return {
+          figure: box(".fig").width,
+          value: range.getBoundingClientRect().width,
+          text: box("p").width,
+          gap: box(".fig").left - box("p").right,
+        };
+      });
+      const at = `${width}x${height} ${lang}`;
+      expect(figure, at).toBeLessThanOrEqual(Math.max(104, value) + 1);
+      expect(text, at).toBeGreaterThan(figure * 0.9);
+      expect(gap, at).toBeGreaterThan(0);
+    }
+  }
+});
+
