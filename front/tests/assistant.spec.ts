@@ -834,3 +834,46 @@ test("signed-in changing delegate shows ListSkeleton rather than empty state bef
   await expect(page.locator(".asl .state h2")).toHaveText("No hi ha notificacions");
   await expect(page.locator(".asl .row .sk")).toHaveCount(0);
 });
+
+test("signed-in /assistant shows error with Retry when /agents fails and empty state when /agents returns []", async ({
+  page,
+  baseURL,
+}) => {
+  await mockApi(page, baseURL!);
+  let agentsState: "error" | "empty" | "ok" = "error";
+  await page.route(
+    (url) => url.pathname === "/api/agents",
+    async (route) => {
+      if (agentsState === "error") {
+        await route.fulfill({ status: 500, json: { detail: "fail" } });
+        return;
+      }
+      if (agentsState === "empty") {
+        await route.fulfill({ json: [] });
+        return;
+      }
+      await route.fallback();
+    },
+  );
+  await seedSession(page, "sales_delegate");
+  await page.addInitScript(() => {
+    localStorage.setItem("app_lang", "ca");
+  });
+
+  // 1. /agents fails -> error box with Retry, then Retry recovers to notices
+  await page.goto("/assistant");
+  await expect(page.locator(".asl .state h2")).toHaveText("No s’han pogut carregar les alertes");
+  await expect(page.locator(".asl .row .sk")).toHaveCount(0);
+  const retryBtn = page.locator(".asl .state button");
+  await expect(retryBtn).toBeVisible();
+
+  agentsState = "ok";
+  await retryBtn.click();
+  await expect(page.locator(".asl .nl li").first()).toBeVisible();
+
+  // 2. /agents returns [] -> empty state instead of infinite skeleton
+  agentsState = "empty";
+  await page.goto("/assistant");
+  await expect(page.locator(".asl .state h2")).toHaveText("No hi ha notificacions");
+  await expect(page.locator(".asl .row .sk")).toHaveCount(0);
+});

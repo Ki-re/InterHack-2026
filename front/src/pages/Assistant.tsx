@@ -18,10 +18,19 @@ import { useWorkspace } from "@/workspace/WorkspaceContext";
 /** Notifications list (`/assistant`) and per-alert assistant conversation (`/assistant/:alertId`). */
 export function Assistant() {
   const { alertId } = useParams();
-  const { alerts, notices, noticesLoaded, today, state, retry, markRead, markAllRead } = useWorkspace();
+  const { alerts, notices, noticesLoaded, delegateId, today, state, retry, markRead, markAllRead } =
+    useWorkspace();
   const { t, language } = useTranslation();
   const go = useGo();
   const goClick = useGoClick();
+
+  const errorBox = (
+    <StateBox
+      title={t("ui.list.error")}
+      body={`${t("ui.state.check_connection")} ${t("ui.list.error_safe")}`}
+      onRetry={retry}
+    />
+  );
 
   if (alertId) {
     if (state === "loading") {
@@ -34,15 +43,7 @@ export function Assistant() {
     }
 
     if (state === "error") {
-      return (
-        <div className="asc">
-          <StateBox
-            title={t("ui.list.error")}
-            body={`${t("ui.state.check_connection")} ${t("ui.list.error_safe")}`}
-            onRetry={retry}
-          />
-        </div>
-      );
+      return <div className="asc">{errorBox}</div>;
     }
 
     const alert = alerts.find((item) => item.id === alertId);
@@ -94,9 +95,10 @@ export function Assistant() {
     );
   }
 
-  const waiting = !noticesLoaded;
-  const empty = !waiting && notices.length === 0;
-  const hasUnread = !waiting && notices.some((n) => n.unread);
+  const errored = state === "error";
+  const waiting = !errored && (state === "loading" || (Boolean(delegateId) && !noticesLoaded));
+  const empty = !errored && !waiting && notices.length === 0;
+  const hasUnread = !errored && !waiting && notices.some((n) => n.unread);
 
   function handleOpenNotice(notice: Notice) {
     markRead(notice.id);
@@ -124,6 +126,8 @@ export function Assistant() {
       </div>
       {waiting ? (
         <ListSkeleton />
+      ) : errored ? (
+        errorBox
       ) : empty ? (
         <StateBox title={t("notification.empty")} body={t("ui.assist.empty_body")} />
       ) : (
