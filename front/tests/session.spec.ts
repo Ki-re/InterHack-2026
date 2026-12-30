@@ -118,20 +118,25 @@ for (const [name, status, message] of [
   });
 }
 
-test("the messages follow the language", async ({ page, baseURL }) => {
-  await mockApi(page, baseURL!);
-  await page.goto("/login");
-  for (const [code, message] of [
-    ["ES", "Correo o contraseña incorrectos."],
-    ["EN", "Wrong email or password."],
-  ] as const) {
+for (const [status, code, message] of [
+  [401, "ES", "Correo o contraseña incorrectos."],
+  [401, "EN", "Wrong email or password."],
+  [429, "ES", "Demasiados intentos. Espera un minuto y vuelve a intentarlo."],
+  [429, "EN", "Too many attempts. Wait a minute and try again."],
+  [500, "ES", "El servidor no responde. Vuelve a intentarlo en un momento."],
+  [500, "EN", "The server did not answer. Try again in a moment."],
+] as const) {
+  test(`the message for a ${status} follows the language, ${code}`, async ({ page, baseURL }) => {
+    await mockApi(page, baseURL!);
+    await page.route("**/api/auth/login", (route) => route.fulfill({ status, json: { detail: "Server words" } }));
+    await page.goto("/login");
     await chooseLanguage(page, code);
-    await page.locator("#login-email").fill("nobody@example.test");
+    await page.locator("#login-email").fill(account("sales_delegate").email);
     await page.locator("#login-password").fill(PASSWORD);
     await page.locator('button[type="submit"]').click();
     await expect(page.getByRole("alert")).toHaveText(message);
-  }
-});
+  });
+}
 
 const user = account("sales_delegate");
 for (const [name, value] of [
@@ -165,6 +170,24 @@ test("a session the server no longer takes ends on the sign-in screen", async ({
 
   await fillLogin(page, user.email);
   await expect(await findAlert(page, "Clínica de prova 001")).toBeVisible();
+});
+
+test("after a new sign-in and sign-out, an ended session no longer leads to the sign-in screen", async ({
+  page,
+  baseURL,
+}) => {
+  await mockApi(page, baseURL!);
+  await page.goto("/login");
+  await store(page, sessionValue("sales_delegate", 1, "expired"));
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/login$/);
+
+  await fillLogin(page, user.email);
+  await expect(page.locator(".hd .role")).toHaveText("Delegat de prova 1");
+  await leave(page);
+  await visit(page, "/dashboard"); // no new document: what the app remembers is still there
+
+  await expect(page).toHaveURL(/\/demo$/);
 });
 
 test("403 is an ordinary error; a 401 in the middle of a session ends it", async ({ page, baseURL }) => {
