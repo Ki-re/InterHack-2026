@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import sqlite3
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import String, and_, cast, func, select
@@ -15,8 +16,18 @@ logger = logging.getLogger(__name__)
 
 _HIGH_RISK_THRESHOLD_DAYS = 2
 _SQLITE_BUSY_TIMEOUT_MS = 5000
+_SQLITE_LOCK_CODES = (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
 # The job and the list must agree on which row is the newest; id breaks same-second ties.
 _NEWEST_FIRST = (Notification.created_at.desc(), Notification.id.desc())
+
+
+def _is_lock_error(exc: OperationalError) -> bool:
+    orig = exc.orig
+    code = getattr(orig, "sqlite_errorcode", None)
+    if isinstance(code, int) and (code & 0xFF) in _SQLITE_LOCK_CODES:
+        return True
+    msg = str(orig or exc).lower()
+    return "database is locked" in msg or "database table is locked" in msg
 
 
 async def get_notifications_for_agent(session: AsyncSession, agent_id: int) -> list[Notification]:
@@ -131,4 +142,6 @@ async def run_daily_notifications() -> None:
             await session.commit()
             logger.info("Notification job completed: %d stale alerts processed", len(rows))
     except OperationalError as exc:
+        if not _is_lock_error(exc):
+            raise
         logger.warning("Notification job skipped because database lock was busy: %s", exc)

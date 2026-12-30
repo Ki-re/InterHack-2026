@@ -1,8 +1,7 @@
 # Known Issues
 
 ## Operational Notes
-- Old notification rows written before the one-per-alert rule stay in the table; `GET /notifications` returns only the newest row per alert.
-- In multi-worker deployments, concurrent worker startups running the daily notification job can each insert a row for a new alert; `GET /notifications` still returns one row per alert.
+- Old notification rows written before the one-per-alert rule stay in the table; `GET /notifications` returns only the newest row per pending alert.
 
 ## Incomplete / Demo-Scoped Features
 - Voice recording and playback buttons in the frontend run local sample flows and are not connected to live speech-to-text or text-to-speech backends.

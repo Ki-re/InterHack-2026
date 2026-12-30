@@ -4,7 +4,8 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -207,3 +208,9 @@ def test_lock_busy_logs_and_does_not_raise(sessions, monkeypatch, caplog):
         asyncio.run(hold_and_call())
 
     assert "busy" in caplog.text.lower() or "locked" in caplog.text.lower()
+
+
+def test_non_lock_operational_error_raises_out_of_job(sessions):
+    _execute(sessions, text("DROP TABLE notifications"))
+    with pytest.raises(OperationalError, match="no such table"):
+        _run_job()
