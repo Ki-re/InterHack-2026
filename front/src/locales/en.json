@@ -678,10 +678,16 @@
     },
     "title": {
       "landing": "KeepInibsa",
+      "chooser": "Choose a profile, KeepInibsa",
+      "login": "Sign in, KeepInibsa",
       "list": "Alerts, KeepInibsa",
-      "regional": "Regional management, KeepInibsa",
+      "detail": "{{clinic}}, KeepInibsa",
+      "detail_loading": "Alert detail, KeepInibsa",
       "assistant": "Notifications, KeepInibsa",
-      "login": "Sign in, KeepInibsa"
+      "conversation": "AI assistant, KeepInibsa",
+      "map": "Regional map, KeepInibsa",
+      "table": "Regional table, KeepInibsa",
+      "clinics": "At-risk clinics, KeepInibsa"
     }
   }
 }

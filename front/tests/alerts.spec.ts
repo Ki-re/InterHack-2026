@@ -18,6 +18,8 @@ test("four tabs with their counts, the most late first, and arrows, Home and End
 
   await expect(page.getByRole("tablist", { name: "Alertes per estat" })).toBeVisible();
   await expect(counts(page)).toHaveText(["4", "6", "13", "1"]);
+  await expect(page.locator("#t-now")).toHaveAccessibleName(/^Prioritàries,? 4$/);
+  await expect(page.locator("#t-rest")).toHaveAccessibleName(/^Altres pendents,? 6$/);
   await expect(title(page)).toHaveText("4 alertes prioritàries");
   await expect(rows(page).locator(".ld b")).toHaveText(["37", "36", "34", "31"]);
   await expect(rows(page).first()).toContainText("Contacta-hi primer");

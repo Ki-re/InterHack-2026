@@ -597,3 +597,63 @@ test("signed-in visitor clicking landing CTA goes straight to their dashboard in
   await page.locator("#eroles").click();
   await expect(page).toHaveURL(/\/regional-dashboard$/);
 });
+
+for (const [width, height] of [
+  [640, 360],
+  [640, 500],
+  [360, 640],
+  [844, 390],
+] as const) {
+  for (const lang of ["ca", "es", "en"] as const) {
+    test(`profile chooser has no card overlap and every text and button scrolls into view as top hit at ${width}x${height} (${lang})`, async ({
+      page,
+    }) => {
+      await page.addInitScript((l) => localStorage.setItem("app_lang", l), lang);
+      await page.setViewportSize({ width, height });
+      await page.goto("/demo");
+      await expect(page.locator("#roles")).toHaveClass(/\bopen\b/);
+
+      const boxes = await page.evaluate(() => {
+        const r0 = document.getElementById("ro0")!.getBoundingClientRect();
+        const r1 = document.getElementById("ro1")!.getBoundingClientRect();
+        return {
+          r0: { left: r0.left, right: r0.right, top: r0.top, bottom: r0.bottom },
+          r1: { left: r1.left, right: r1.right, top: r1.top, bottom: r1.bottom },
+        };
+      });
+      const horizSep = boxes.r0.right <= boxes.r1.left + 1 || boxes.r1.right <= boxes.r0.left + 1;
+      const vertSep = boxes.r0.bottom <= boxes.r1.top + 1 || boxes.r1.bottom <= boxes.r0.top + 1;
+      expect(horizSep || vertSep, `cards overlap at ${width}x${height} (${lang}): ${JSON.stringify(boxes)}`).toBe(true);
+
+      for (const id of ["ro0", "ro1"]) {
+        for (const sub of ["> b", "> em", "> .btn"]) {
+          const target = page.locator(`#${id} ${sub}`);
+          await target.scrollIntoViewIfNeeded();
+          const hit = await target.evaluate((el, ownerId) => {
+            const rect = el.getBoundingClientRect();
+            const topEl = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+            const owner = document.getElementById(ownerId);
+            return Boolean(topEl && owner && (topEl === owner || owner.contains(topEl)));
+          }, id);
+          expect(hit, `#${id} ${sub} covered at center at ${width}x${height} (${lang})`).toBe(true);
+        }
+      }
+    });
+  }
+}
+
+test("HowItWorks sets aria-expanded only when narrow and uses aria-current=step on wide layout", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/#how");
+  for (const id of ["#stp0", "#stp1", "#stp2"]) {
+    await expect(page.locator(id)).not.toHaveAttribute("aria-expanded", /.*/);
+  }
+  await expect(page.locator("#stp0")).toHaveAttribute("aria-current", "step");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator("#stp0")).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#stp1")).toHaveAttribute("aria-expanded", "false");
+});

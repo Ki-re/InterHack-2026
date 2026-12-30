@@ -65,3 +65,32 @@ for (const address of APP_ADDRESSES) {
     await checkLayout(page, baseURL!, { api, pageErrors, allowApi: false });
   });
 }
+
+for (const lang of ["ca", "es", "en"] as const) {
+  test(`layout smoke: landing hero at 390px keeps delay labels separate under WCAG 1.4.12 spacing (${lang})`, async ({
+    page,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const { api, pageErrors } = await openState(page, baseURL!, "landing", lang);
+    await page.addStyleTag({
+      content: "*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}p{margin-bottom:2em!important}",
+    });
+    const rects = await page.evaluate(() => {
+      const segs = [...document.querySelectorAll(".s1 .ln .sg")];
+      const mid = segs[segs.length - 2]?.querySelector(".u")?.getBoundingClientRect();
+      const late = document.querySelector(".s1 .ln .r .u")?.getBoundingClientRect();
+      return mid && late
+        ? {
+            mid: { left: mid.left, right: mid.right, top: mid.top, bottom: mid.bottom },
+            late: { left: late.left, right: late.right, top: late.top, bottom: late.bottom },
+          }
+        : null;
+    });
+    expect(rects).not.toBeNull();
+    const horizGap = rects!.late.left - rects!.mid.right;
+    const vertGap = Math.max(rects!.mid.top - rects!.late.bottom, rects!.late.top - rects!.mid.bottom);
+    expect(horizGap >= 2 || vertGap >= 2, `hero labels touch at 390px (${lang}): ${JSON.stringify(rects)}`).toBe(true);
+    await checkLayout(page, baseURL!, { api, pageErrors, allowApi: false });
+  });
+}

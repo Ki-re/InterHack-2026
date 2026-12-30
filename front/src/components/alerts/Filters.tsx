@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,7 @@ export function Filters({ filter, onChange }: FiltersProps) {
   const { mode, org, delegateId, chooseDelegate, newDelegate } = useWorkspace();
   const types = mode === "real" ? REAL_TYPES : DEMO_TYPES;
   const [open, setOpen] = useState(false);
+  const pointerOnToggle = useRef(false);
   const count = filterCount(filter);
 
   useEffect(() => {
@@ -34,6 +35,11 @@ export function Filters({ filter, onChange }: FiltersProps) {
     function outside(event: MouseEvent) {
       if (!(event.target as Element).closest("#pop, #flt")) setOpen(false);
     }
+    function focusLeave(event: FocusEvent) {
+      if (pointerOnToggle.current) return;
+      const target = event.target as Element | null;
+      if (!target?.closest("#pop")) setOpen(false);
+    }
     function escape(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
       event.preventDefault(); // or Chromium also empties the search box
@@ -41,9 +47,11 @@ export function Filters({ filter, onChange }: FiltersProps) {
       document.getElementById("flt")?.focus();
     }
     document.addEventListener("click", outside);
+    document.addEventListener("focusin", focusLeave);
     document.addEventListener("keydown", escape);
     return () => {
       document.removeEventListener("click", outside);
+      document.removeEventListener("focusin", focusLeave);
       document.removeEventListener("keydown", escape);
     };
   }, [open]);
@@ -56,11 +64,17 @@ export function Filters({ filter, onChange }: FiltersProps) {
         id="flt"
         aria-expanded={open}
         aria-controls="pop"
-        onClick={() => setOpen(!open)}
+        onPointerDown={() => {
+          pointerOnToggle.current = true;
+        }}
+        onClick={() => {
+          pointerOnToggle.current = false;
+          setOpen(!open);
+        }}
       >
         {count ? `${t("ui.list.filters")} (${count})` : t("ui.list.filters")}
       </Button>
-      <div className={open ? "pop open" : "pop"} id="pop">
+      <div className={open ? "pop open" : "pop"} id="pop" tabIndex={-1}>
         <label>
           {t("ui.list.client")}
           <input

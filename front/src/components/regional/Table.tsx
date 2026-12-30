@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import { MoreMetrics } from "@/components/alerts/MoreMetrics";
 import { useTranslation } from "@/contexts/LanguageContext";
@@ -51,7 +51,9 @@ export function RegionalTable() {
 
   useEffect(() => {
     const id = consumeClientFocus();
-    if (id) document.getElementById(id)?.focus();
+    if (!id) return;
+    const target = document.getElementById(id) ?? document.querySelectorAll<HTMLElement>(".tbl .go")[7];
+    target?.focus();
   }, [consumeClientFocus, openClient]);
 
   const { region, manager, community, delegate } = level;
@@ -68,6 +70,15 @@ export function RegionalTable() {
         : ["reg", "man", "ag"];
   const activeBy = byOptions.includes(by) ? by : byOptions[0];
 
+  const openIndexRef = useRef(-1);
+  const handleOpenClient = useMemo(
+    () => (id: string | null) => {
+      if (id === null && openIndexRef.current > 7) setAllClients(true);
+      setOpenClient(id);
+    },
+    [setAllClients, setOpenClient],
+  );
+
   const rawRows = useMemo(
     () =>
       buildTableRows({
@@ -80,19 +91,19 @@ export function RegionalTable() {
         computeKpis,
         weekAgo,
         selectLevel,
-        setOpenClient,
+        setOpenClient: handleOpenClient,
         t,
       }),
     [
       activeBy,
       alerts,
       computeKpis,
+      handleOpenClient,
       level,
       levelAlerts,
       openClient,
       org,
       selectLevel,
-      setOpenClient,
       t,
       weekAgo,
     ],
@@ -105,6 +116,8 @@ export function RegionalTable() {
   );
 
   const openIndex = openClient ? sortedRows.findIndex((r) => r.id === openClient) : -1;
+  openIndexRef.current = openIndex;
+
   const visibleCount =
     !delegate || allClients || sortedRows.length < 11 || openIndex > 7 ? sortedRows.length : 8;
   const visibleRows = sortedRows.slice(0, visibleCount);

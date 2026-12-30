@@ -92,7 +92,7 @@ test("a regional demo has no bell, and leaving it ends on the landing page", asy
   await enter(page, "regional");
 
   await expect(page.locator(".hd .role")).toHaveText("Direcció regional");
-  await expect(page).toHaveTitle("Direcció regional, KeepInibsa");
+  await expect(page).toHaveTitle("Mapa regional, KeepInibsa");
   await expect(bell(page)).toHaveCount(0);
   await expect(page.locator(".shell")).toHaveClass(/\brg\b/);
 
@@ -342,3 +342,78 @@ for (const session of ["demo", "signed-in"]) {
     expect(errors).toEqual([]);
   });
 }
+
+test("all 10 screens have distinct localized titles in ca, es, and en, with clinic name on alert detail", async ({
+  page,
+}) => {
+  for (const lang of ["ca", "es", "en"] as const) {
+    const seen = new Set<string>();
+
+    await page.goto("/");
+    await page.locator(`.lang button[lang="${lang}"]`).click();
+    await expect(html(page)).toHaveAttribute("lang", lang);
+    const landingTitle = await page.title();
+    expect(landingTitle).not.toBe("");
+    seen.add(landingTitle);
+
+    await page.goto("/demo");
+    await expect(page).not.toHaveTitle(landingTitle);
+    const chooserTitle = await page.title();
+    expect(chooserTitle).not.toBe("");
+    seen.add(chooserTitle);
+
+    await page.goto("/login");
+    await expect(page).not.toHaveTitle(chooserTitle);
+    const loginTitle = await page.title();
+    expect(loginTitle).not.toBe("");
+    seen.add(loginTitle);
+
+    await page.goto("/demo");
+    await page.locator("#ro0").click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page).not.toHaveTitle(chooserTitle);
+    const listTitle = await page.title();
+    seen.add(listTitle);
+
+    await page.locator("#c1").click();
+    await expect(page).toHaveURL(/\/dashboard\/alerts\/1$/);
+    await expect(page).toHaveTitle(/Demo 001/);
+    const detailTitle = await page.title();
+    seen.add(detailTitle);
+
+    await bell(page).click();
+    await expect(page).toHaveURL(/\/assistant$/);
+    await expect(page).not.toHaveTitle(detailTitle);
+    const noticesTitle = await page.title();
+    seen.add(noticesTitle);
+
+    await page.locator(".nl button").first().click();
+    await expect(page).toHaveURL(/\/assistant\/[^/]+$/);
+    await expect(page).not.toHaveTitle(noticesTitle);
+    const chatTitle = await page.title();
+    seen.add(chatTitle);
+
+    await page.evaluate(() => sessionStorage.clear());
+    await page.goto("/demo");
+    await page.locator("#ro1").click();
+    await expect(page).toHaveURL(/\/regional-dashboard$/);
+    await expect(page).not.toHaveTitle(chooserTitle);
+    const mapTitle = await page.title();
+    seen.add(mapTitle);
+
+    await page.locator("#vw-table").click();
+    await expect(page).toHaveURL(/\/regional-dashboard\/table$/);
+    await expect(page).not.toHaveTitle(mapTitle);
+    const tableTitle = await page.title();
+    seen.add(tableTitle);
+
+    await page.locator("#vw-clinics").click();
+    await expect(page).toHaveURL(/\/regional-dashboard\/clinics$/);
+    await expect(page).not.toHaveTitle(tableTitle);
+    const clinicsTitle = await page.title();
+    seen.add(clinicsTitle);
+
+    expect(seen.size, `all 10 titles must be distinct in ${lang}: ${[...seen].join(" | ")}`).toBe(10);
+    await page.evaluate(() => sessionStorage.clear());
+  }
+});

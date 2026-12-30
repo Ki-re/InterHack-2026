@@ -7,20 +7,100 @@ import { openState, parseSize } from "./support/states";
 
 async function expectFocusRing(page: Page) {
   const ring = await page.evaluate(() => {
-    const el = document.activeElement as HTMLElement | null;
-    if (!el) return null;
-    const cs = getComputedStyle(el);
+    const active = document.activeElement as HTMLElement | null;
+    if (!active) return null;
+    let ringEl: HTMLElement = active;
+    let cs = getComputedStyle(ringEl);
+    if (
+      ringEl.tagName === "INPUT" &&
+      (cs.outlineStyle === "none" || parseFloat(cs.outlineWidth) === 0) &&
+      ringEl.nextElementSibling instanceof HTMLElement
+    ) {
+      ringEl = ringEl.nextElementSibling;
+      cs = getComputedStyle(ringEl);
+    }
+    if (cs.outlineStyle === "none" || parseFloat(cs.outlineWidth) === 0) {
+      const afterCs = getComputedStyle(ringEl, "::after");
+      if (afterCs.outlineStyle !== "none" && parseFloat(afterCs.outlineWidth) > 0) {
+        cs = afterCs;
+      }
+    }
+
+    const parseColor = (raw: string): [number, number, number, number] | null => {
+      const m = raw.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,/\s]+([\d.]+))?\s*\)/i);
+      if (!m) return null;
+      return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
+    };
+    const compositeOver = (
+      fg: [number, number, number, number],
+      bg: [number, number, number],
+    ): [number, number, number] => {
+      const a = fg[3];
+      return [fg[0] * a + bg[0] * (1 - a), fg[1] * a + bg[1] * (1 - a), fg[2] * a + bg[2] * (1 - a)];
+    };
+    const effectiveBg = (start: Element | null): [number, number, number] => {
+      const chain: [number, number, number, number][] = [];
+      let cur: Element | null = start;
+      while (cur) {
+        const bg = parseColor(getComputedStyle(cur).backgroundColor);
+        if (bg && bg[3] > 0) chain.push(bg);
+        cur = cur.parentElement;
+      }
+      let base: [number, number, number] = [255, 255, 255];
+      for (let i = chain.length - 1; i >= 0; i--) {
+        base = compositeOver(chain[i], base);
+      }
+      return base;
+    };
+    const luminance = ([r, g, b]: [number, number, number]) => {
+      const ch = [r, g, b].map((v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+    };
+    const contrast = (c1: [number, number, number], c2: [number, number, number]) => {
+      const l1 = luminance(c1);
+      const l2 = luminance(c2);
+      return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    };
+
+    const outlineWidth = parseFloat(cs.outlineWidth);
+    const outlineOffset = parseFloat(cs.outlineOffset) || 0;
+    const outlineRgba = parseColor(cs.outlineColor);
+    const outlineRgb: [number, number, number] = outlineRgba ? [outlineRgba[0], outlineRgba[1], outlineRgba[2]] : [0, 0, 0];
+
+    const bgs: [number, number, number][] = [];
+    if (outlineOffset < 0) {
+      bgs.push(effectiveBg(ringEl));
+    } else {
+      const er = ringEl.getBoundingClientRect();
+      const parent = ringEl.parentElement;
+      bgs.push(effectiveBg(parent));
+      if (parent) {
+        const pr = parent.getBoundingClientRect();
+        const reach = outlineOffset + outlineWidth;
+        if (er.top - reach < pr.top || er.bottom + reach > pr.bottom || er.left - reach < pr.left || er.right + reach > pr.right) {
+          bgs.push(effectiveBg(parent.parentElement));
+        }
+      }
+    }
+    const minContrast = Math.min(...bgs.map((bg) => contrast(outlineRgb, bg)));
+
     return {
-      id: el.id || el.tagName,
-      matchesVisible: el.matches(":focus-visible"),
+      id: active.id || active.tagName,
+      matchesVisible: active.matches(":focus-visible"),
       outlineStyle: cs.outlineStyle,
-      outlineWidth: parseFloat(cs.outlineWidth),
+      outlineWidth,
+      outlineColor: cs.outlineColor,
+      minContrast,
     };
   });
   expect(ring).not.toBeNull();
   expect(ring!.matchesVisible).toBe(true);
   expect(ring!.outlineStyle).not.toBe("none");
   expect(ring!.outlineWidth).toBeGreaterThan(0);
+  expect(ring!.minContrast, `contrast for ${ring!.id} (${ring!.outlineColor})`).toBeGreaterThanOrEqual(3);
 }
 
 test.beforeEach(async ({ page, baseURL }) => {
@@ -90,6 +170,22 @@ test("keyboard walk: alert list tabs, filter popover Tab order, Esc, and focus r
   await expect(page.locator("#del")).toBeFocused();
   await expectFocusRing(page);
 
+  // Tabbing past #del closes #pop and moves focus naturally to the next element (#t-now)
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#pop")).not.toHaveClass(/\bopen\b/);
+  await expect(page.locator("#t-now")).toBeFocused();
+
+  // Reopen, Shift+Tab back onto #flt closes #pop too
+  await page.locator("#flt").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#q")).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.locator("#pop")).not.toHaveClass(/\bopen\b/);
+  await expect(page.locator("#flt")).toBeFocused();
+
+  // Open again and Esc closes cleanly returning to #flt
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#pop")).toHaveClass(/\bopen\b/);
   await page.keyboard.press("Escape");
   await expect(page.locator("#pop")).not.toHaveClass(/\bopen\b/);
   await expect(page.locator("#flt")).toBeFocused();
@@ -217,3 +313,113 @@ for (const stateName of AXE_STATES) {
     expect(results.violations).toEqual([]);
   });
 }
+
+test("focus rings contrast >= 3:1 across dark surfaces and all views, including landing s3, chooser delegate, and toast", async ({
+  page,
+  baseURL,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  for (const stateName of [
+    "landing",
+    "roles",
+    "login",
+    "dashboard",
+    "alert",
+    "act",
+    "assistant",
+    "chat",
+    "regional",
+    "table",
+    "clinics",
+  ] as const) {
+    await openState(page, baseURL!, stateName, "ca");
+    await page.keyboard.press("Tab");
+    const count = await page.evaluate(() => {
+      const sel = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+      return [...document.querySelectorAll<HTMLElement>(sel)].filter((el) => {
+        if (el.closest('[inert], [aria-hidden="true"], .sr, #dr:not(.open), #roles:not(.open), .pop:not(.open)')) return false;
+        const r = el.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        return r.width > 0.5 && r.height > 0.5 && cs.visibility !== "hidden" && cs.display !== "none";
+      }).length;
+    });
+    expect(count).toBeGreaterThan(0);
+
+    for (let i = 0; i < count; i++) {
+      await page.evaluate((idx) => {
+        const sel = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+        const visible = [...document.querySelectorAll<HTMLElement>(sel)].filter((el) => {
+          if (el.closest('[inert], [aria-hidden="true"], .sr, #dr:not(.open), #roles:not(.open), .pop:not(.open)')) return false;
+          const r = el.getBoundingClientRect();
+          const cs = getComputedStyle(el);
+          return r.width > 0.5 && r.height > 0.5 && cs.visibility !== "hidden" && cs.display !== "none";
+        });
+        visible[idx]?.scrollIntoView({ block: "center" });
+        visible[idx]?.focus({ preventScroll: true });
+      }, i);
+      await expectFocusRing(page);
+    }
+  }
+
+  // Also check toast button after closing an alert in demo
+  await enterDemo(page, "delegate");
+  await page.locator("#c1").click();
+  await page.locator("#b-act").click();
+  await page.locator('#dr form button[type="submit"]').click();
+  await expect(page.locator("#toast.open button")).toBeVisible();
+  await page.keyboard.press("Tab");
+  await page.locator("#toast.open button").focus();
+  await expectFocusRing(page);
+});
+
+test("every route has one main#main[tabindex=-1] and leaving demo by keyboard or Back never drops focus to body", async ({
+  page,
+}) => {
+  const routes = [
+    ["/", ""],
+    ["/demo", ""],
+    ["/login", ""],
+    ["/dashboard", "delegate"],
+    ["/dashboard/alerts/1", "delegate"],
+    ["/assistant", "delegate"],
+    ["/assistant/1", "delegate"],
+    ["/regional-dashboard", "regional"],
+    ["/regional-dashboard/table", "regional"],
+    ["/regional-dashboard/clinics", "regional"],
+  ] as const;
+
+  for (const [route, role] of routes) {
+    if (role) await enterDemo(page, role);
+    await page.goto(route);
+    const mains = await page.evaluate(() =>
+      [...document.querySelectorAll("main")].map((m) => ({
+        id: m.id,
+        tabIndex: m.getAttribute("tabindex"),
+      })),
+    );
+    expect(mains, `route ${route}`).toEqual([{ id: "main", tabIndex: "-1" }]);
+    if (role) {
+      await page.evaluate(() => sessionStorage.clear());
+    }
+  }
+
+  for (const role of ["delegate", "regional"] as const) {
+    await enterDemo(page, role);
+    const exitBtn = page.locator(".demo button");
+    await exitBtn.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.locator(".hero")).toBeVisible();
+    await expect(page.locator("#main")).toBeFocused();
+  }
+
+  // Navigating inside demo and pressing browser Back also never leaves focus on body
+  await enterDemo(page, "delegate");
+  await page.locator("#c1").click();
+  await expect(page).toHaveURL(/\/dashboard\/alerts\/1$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  const afterBack = await page.evaluate(() => document.activeElement?.tagName ?? "NONE");
+  expect(afterBack).not.toBe("BODY");
+});

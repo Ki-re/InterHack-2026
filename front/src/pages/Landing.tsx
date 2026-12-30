@@ -63,7 +63,7 @@ export function Landing() {
           onSelectSection={scrollToSection}
           onEnterDemo={onEnterDemo}
         />
-        <main>
+        <main id="main" tabIndex={-1}>
           <Hero
             heroAlert={heroAlert}
             today={today}

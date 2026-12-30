@@ -18,7 +18,11 @@ export type DelayLineProps = {
 
 /** Timeline of stretches and date points (`ln()` in D419). */
 export function DelayLine({ segments, points, className, ariaLabel, wide = 0 }: DelayLineProps) {
-  const grid = (list: Segment[]) => list.map((s) => `minmax(0,${s.length}fr)`).join(" ");
+  const isHero = className?.split(" ").includes("hero") ?? false;
+  const grid = (list: Segment[], mobile: boolean) =>
+    list
+      .map((s) => `minmax(${mobile && isHero ? "min-content" : "0"},${s.length}fr)`)
+      .join(" ");
   const last = segments.length - 1;
 
   return (
@@ -26,7 +30,7 @@ export function DelayLine({ segments, points, className, ariaLabel, wide = 0 }: 
       className={cn("ln", className)}
       role="img"
       aria-label={ariaLabel}
-      style={{ "--g": grid(segments), "--gm": grid(segments.slice(wide)) } as CSSProperties}
+      style={{ "--g": grid(segments, false), "--gm": grid(segments.slice(wide), true) } as CSSProperties}
     >
       {segments.map((segment, index) => (
         <span

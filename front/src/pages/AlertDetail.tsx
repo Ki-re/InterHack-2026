@@ -4,6 +4,7 @@ import { Headline } from "@/components/alert/Headline";
 import { NextStep } from "@/components/alert/NextStep";
 import { ListSkeleton } from "@/components/alerts/ListSkeleton";
 import { useGoClick } from "@/components/shell/Header";
+import { useDetailTitle } from "@/components/shell/Stage";
 import { StateBox } from "@/components/shell/StateBox";
 import { DelayLine, lateLine } from "@/components/ui/delay-line";
 import { Icon } from "@/components/ui/icon";
@@ -19,6 +20,9 @@ export function AlertDetail() {
   const { t, language } = useTranslation();
   const goList = useGoClick()("/dashboard");
   const speaker = { t, today, language };
+
+  const alert = state === "ready" ? alerts.find((item) => item.id === alertId) : undefined;
+  useDetailTitle(alert?.clinicName);
 
   if (state === "loading") {
     return (
@@ -41,7 +45,6 @@ export function AlertDetail() {
     );
   }
 
-  const alert = alerts.find((item) => item.id === alertId);
   if (!alert) {
     return (
       <div className="det">

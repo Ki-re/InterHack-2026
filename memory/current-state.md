@@ -10,7 +10,7 @@
   - `PATCH /notifications/{id}/read` and `PATCH /notifications/read-all` require a valid bearer token.
   - Daily notification job keeps at most one unread row per unresolved alert; `GET /notifications` returns the newest row per alert.
   - `GET /regional-dashboard` carries `referenceDate`, client `codCcaa`, and alert `lastOrderDate` / `predictedNextPurchase`.
-  - Backend tests (`cd back && python -m pytest -q tests`): `test_hardening.py`, `test_demo_boundary.py`, `test_data_endpoints.py`, `test_kpis.py`, `test_notifications.py` (51 tests passing).
+  - Backend tests (`cd back && python -m pytest -q tests`): `test_hardening.py`, `test_demo_boundary.py`, `test_data_endpoints.py`, `test_kpis.py`, `test_notifications.py` (54 tests passing).
 - Public landing and demo (`/`, `/demo`):
   - Four-section scrolling landing (`Landing`, `HowItWorks`, `Models`, `Team`) with section navigation, autoplay step figure preview, 3-question model accordion, vertical team tablist, `ca`/`es`/`en` switcher, and focus-trapped role chooser (`/demo`).
   - Browser-only `DemoWorkspace` (`sessionStorage["keepinibsa.demo"]`) runs delegate and regional flows strictly in memory with zero backend requests, even when browser storage is blocked (`withStorage`).

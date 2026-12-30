@@ -678,10 +678,16 @@
     },
     "title": {
       "landing": "KeepInibsa",
+      "chooser": "Tria un perfil, KeepInibsa",
+      "login": "Iniciar sessió, KeepInibsa",
       "list": "Alertes, KeepInibsa",
-      "regional": "Direcció regional, KeepInibsa",
+      "detail": "{{clinic}}, KeepInibsa",
+      "detail_loading": "Detall d'alerta, KeepInibsa",
       "assistant": "Notificacions, KeepInibsa",
-      "login": "Iniciar sessió, KeepInibsa"
+      "conversation": "Assistent d'IA, KeepInibsa",
+      "map": "Mapa regional, KeepInibsa",
+      "table": "Taula regional, KeepInibsa",
+      "clinics": "Clíniques en risc, KeepInibsa"
     }
   }
 }

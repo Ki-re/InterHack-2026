@@ -214,6 +214,27 @@ test("drills compare-by levels, expands client pending alerts by keyboard/click,
   await expect(page.locator('.tbl tbody tr[data-act="cl"]')).toHaveCount(24);
   await expect(page.locator("#allc")).toHaveCount(0);
   await expect(page.locator(".tbl .go").nth(8)).toBeFocused();
+
+  // Collapsing a client row that moved beyond the first 8 via sorting keeps focus on a row button
+  await page.goto("/regional-dashboard/table?region=east&community=09&delegate=0");
+  await page.locator("#s-name").click();
+  const topBtn = page.locator('.tbl tbody tr[data-act="cl"] .go').first();
+  const topId = await topBtn.getAttribute("id");
+  await topBtn.click();
+  await expect(topBtn).toHaveAttribute("aria-expanded", "true");
+  // Reverse name order so the open client moves past index 7 while visible
+  await page.locator("#s-name").click();
+  const movedBtn = page.locator(`#${topId}`);
+  const movedIndex = await page.locator('.tbl tbody tr[data-act="cl"] .go').evaluateAll(
+    (els, id) => els.findIndex((e) => e.id === id),
+    topId,
+  );
+  expect(movedIndex).toBeGreaterThan(7);
+  await movedBtn.focus();
+  await movedBtn.press("Enter");
+  const activeTag = await page.evaluate(() => document.activeElement?.tagName ?? "NONE");
+  expect(activeTag).not.toBe("BODY");
+  await expect(page.locator(".tbl .go:focus")).toHaveCount(1);
 });
 
 test("signed in: null weekAgo omits marks and igual, null overdue renders em-dash and sorts last, loading/error states work", async ({

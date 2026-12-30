@@ -139,7 +139,7 @@ export function HowItWorks({
                   type="button"
                   id={`stp${i}`}
                   aria-current={active ? "step" : undefined}
-                  aria-expanded={!narrow || active}
+                  aria-expanded={narrow ? active : undefined}
                   aria-controls={`sp${i}`}
                   onClick={() => {
                     stop();

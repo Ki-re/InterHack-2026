@@ -53,6 +53,7 @@ export function Tabs({ tab, alerts, onSelect }: TabsProps) {
           onClick={() => onSelect(id)}
         >
           {label(id)}
+          <span className="sr">{" "}</span>
           <span className="n">{alerts.filter((a) => inTab(a, id)).length}</span>
         </button>
       ))}
