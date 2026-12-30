@@ -286,3 +286,11 @@ def test_token_without_the_password_claim_is_refused(db_client, account):
     )
     token = f"{signing_input}.{_sign(signing_input)}"
     assert status_of(db_client, "GET", "/agents", bearer(token)) == 401
+
+
+def test_register_answers_without_staff_fields(db_client, env):
+    env(REGISTRATION_ENABLED="true")
+    body = {"email": OUTSIDER, "password": secrets.token_urlsafe(12)}
+    response = db_client.post("/auth/register", json=body)
+    assert response.status_code == 201
+    assert set(response.json()["user"]) == {"id", "email", "created_at"}

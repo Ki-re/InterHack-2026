@@ -29,6 +29,8 @@
 ## Auth and Providers
 - Email/password auth uses JWT bearer tokens and stdlib PBKDF2-HMAC SHA-256 password hashes (`back/app/services/auth.py`).
 - Registration (`POST /auth/register`) is closed (`403`) unless `REGISTRATION_ENABLED=true` (default `false`).
+- Data endpoints need a staff account. The role comes from the staff tables by exact email match (`sales_agents` is a delegate, `regional_managers` a manager), so `users` has no role column and no migration is needed.
+- Staff accounts are opened with `python -m scripts.create_account`; registration never accepts a staff address. A token ends when the account's password changes.
 - Provider calls (`/ai/chat`, `/audio/synthesize`, `/audio/transcribe`) are gated by `EXTERNAL_PROVIDERS_ENABLED` (default `false` returns canned responses). Without a valid bearer token, requests receive the canned demo response ("no token means demo").
 - When `EXTERNAL_PROVIDERS_ENABLED=true`, live provider calls also require `JWT_SECRET_KEY` to be at least 32 characters and not a published placeholder.
 - Rate limit is in-process and stdlib only, keyed on `X-Forwarded-For` / client host.
