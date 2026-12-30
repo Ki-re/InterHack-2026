@@ -8,19 +8,20 @@
   - `/ai/chat`, `/audio/synthesize`, `/audio/transcribe`, and `/auth/login` are rate limited per IP (`20` requests / `60s` per worker).
   - `POST /auth/register` is disabled (`403`) unless `REGISTRATION_ENABLED=true` (default `false`).
   - `PATCH /notifications/{id}/read` and `PATCH /notifications/read-all` require a valid bearer token.
-  - Daily notification job keeps at most one unread row per unresolved alert; `GET /notifications` returns the newest row per alert.
-  - `GET /regional-dashboard` carries `referenceDate`, client `codCcaa`, and alert `lastOrderDate` / `predictedNextPurchase`.
-  - Backend tests (`cd back && python -m pytest -q tests`): `test_hardening.py`, `test_demo_boundary.py`, `test_data_endpoints.py`, `test_kpis.py`, `test_notifications.py` (54 tests passing).
+  - Daily notification job takes a SQLite write lock (`BEGIN IMMEDIATE` with `PRAGMA busy_timeout = 5000`, logging and skipping cleanly if busy) to keep at most one unread row per unresolved alert across concurrent workers; `GET /notifications` returns the newest row per pending alert (excluding attended and dismissed alerts).
+  - `GET /regional-dashboard` carries `referenceDate`, client `codCcaa`, and alert `lastOrderDate` / `predictedNextPurchase`; overdue counts and seven-day windows use response arrival time (`dataUpdatedAt`).
+  - Frontend `resolveApiBaseUrl` falls back from empty/unset `VITE_API_URL` to `/api` in production builds and `http://localhost:8000` in development.
+  - Backend tests (`cd back && python -m pytest -q tests`): `test_hardening.py`, `test_demo_boundary.py`, `test_data_endpoints.py`, `test_kpis.py`, `test_notifications.py`.
 - Public landing and demo (`/`, `/demo`):
-  - Four-section scrolling landing (`Landing`, `HowItWorks`, `Models`, `Team`) with section navigation, autoplay step figure preview, 3-question model accordion, vertical team tablist, `ca`/`es`/`en` switcher, and focus-trapped role chooser (`/demo`).
-  - Browser-only `DemoWorkspace` (`sessionStorage["keepinibsa.demo"]`) runs delegate and regional flows strictly in memory with zero backend requests, even when browser storage is blocked (`withStorage`).
+  - Four-section scrolling landing (`Landing`, `HowItWorks`, `Models`, `Team`) with section navigation, autoplay step figure preview, 3-question model accordion, vertical team tablist, `ca`/`es`/`en` switcher, and focus-trapped role chooser (`/demo`, opened by all landing demo CTAs even when a trial session is saved).
+  - Browser-only `DemoWorkspace` (`sessionStorage["keepinibsa.demo"]`, also bootstrapped cleanly from `demo=delegate|regional` URL parameters on new tabs before stripping via `replaceState`, and resolving deep-linked alert IDs to their delegate on start) runs delegate and regional flows strictly in memory with zero backend requests, even when browser storage is blocked (`withStorage`).
 - Unified app screens (`/login`, `/dashboard`, `/dashboard/alerts/:alertId`, `/assistant`, `/assistant/:alertId`, `/regional-dashboard`, `/regional-dashboard/table`, `/regional-dashboard/clinics`):
   - Styled via `front/src/styles/design.css` (imported in `front/src/main.tsx` after `front/src/index.css`) with `color-scheme: light` and bundled Onest variable font.
   - View Transitions, shared element morphs (`html.mor`), `data-dir` navigation tracking via `router.subscribe(() => rememberEntry())`, and WAAPI regional level slides honoring `prefers-reduced-motion`.
-  - Delegate alert list with 4 status tabs, filter popover, "Delegat nou, sense cartera" / other-delegate switching, alert detail with delay line, 4-channel action/dismiss forms with undo toast, DataPane scrollable region, sample voice recorders/players, and per-alert AI chat.
-  - Regional dashboard with custom SVG Spain map (`front/src/data/spain-map.ts`), KPI cards, region/manager/community/delegate/client drill-down, comparison table, and clinics-at-risk view.
+  - Delegate alert list and detail with 4 status tabs, filter popover, "Delegat nou, sense cartera" / other-delegate switching, alert detail with snapshot reference date & "Data date" timeline labels, distinct single-missing-date messages, 4-channel action/dismiss forms with undo toast, DataPane scrollable region, sample voice recorders/players, and per-alert AI chat.
+  - Regional dashboard with custom SVG Spain map (`front/src/data/spain-map.ts`), KPI cards, region/manager/community/delegate/client drill-down (filtering zero-alert clients by `codCcaa` under community filters), comparison table, and clinics-at-risk view.
 - Security headers and CSP (`front/nginx.conf`): `Cache-Control "no-cache"`, strict CSP, `X-Content-Type-Options "nosniff"`, `Referrer-Policy`, and `X-Frame-Options "DENY"`.
-- Frontend test suite (`front/tests/`): Playwright unit/boundary, demo isolation, routes, motion, shell, delegate, regional, signed-in, header/CSP, keyboard/axe (`a11y.spec.ts`), smoke layout (`layout.spec.ts`), and 87-state × 6-size × 3-lang matrix (`matrix.spec.ts`, run via `npm run test:matrix`; excluded from default `npm test`).
+- Frontend test suite (`front/tests/`): Playwright unit/boundary, demo isolation, routes, motion, shell, delegate, regional, signed-in, header/CSP, keyboard/axe (`a11y.spec.ts`), smoke layout (`layout.spec.ts`), and full layout/axe matrix (`matrix.spec.ts`, run via `npm run test:matrix`; excluded from default `npm test`).
 
 ## Broken / Incomplete
 - Voice recording/playback UI runs local sample flows rather than live STT/TTS endpoints.

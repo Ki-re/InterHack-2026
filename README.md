@@ -39,7 +39,7 @@ The solution is designed as a standalone application that can later integrate wi
 
 - **Sales Delegate Dashboard**: a table-first alert workspace for dental-clinic clients, with priority, churn risk, purchase propensity, customer value, explanation, product-family context, status tabs, attended/dismissed workflows, and action history.
 - **Regional Manager Dashboard**: an executive dashboard with KPI cards, a Spain map by commercial area/autonomous community, regional performance status, and manager -> agent -> client drill-down.
-- **AI Insight Panel**: a Gemini-backed assistant that explains each alert using the selected client context and answers the specific question asked by the user.
+- **AI Insight Panel**: the backend exposes a Gemini 2.5 Flash endpoint (switched off by default via `EXTERNAL_PROVIDERS_ENABLED=false`), while the public app builds sample answers locally from the selected alert's data.
 - **Voice and notification integrations**: backend modules for audio/voice-oriented flows and notification support, prepared for richer commercial workflows.
 - **Daily alert pipeline concept**: data ingestion, prediction, alert generation, backend loading, and frontend activation are separated so the solution can evolve from hackathon demo to production pipeline.
 
@@ -70,7 +70,7 @@ Each alert carries business-facing context: affected product family, churn type,
 - Purchase propensity model: scores capture opportunity and commercial potential from purchase history and expected demand.
 - Churn/risk signal layer: combines model scores, customer history, demand gap, recency, momentum, product-family logic, and percentile-based prioritization.
 - Explainability layer: packages model and business variables into a compact alert context that can be shown directly or passed to the assistant.
-- Gemini 2.5 Flash: used through the backend for contextual alert interpretation and question-specific explanations.
+- Gemini 2.5 Flash: exposed through the backend (`/ai/chat`) and switched off by default (`EXTERNAL_PROVIDERS_ENABLED=false`); the public app constructs sample answers locally from each alert's data.
 
 ## Product Architecture
 
