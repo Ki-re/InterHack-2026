@@ -61,6 +61,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             onClick={() => {
               toast.undo?.();
               close();
+              const main = document.getElementById("main");
+              if (document.querySelector(".dr.open") || main?.inert) {
+                document.querySelector<HTMLElement>(".dr.open #px")?.focus({ preventScroll: true });
+              } else {
+                main?.focus({ preventScroll: true });
+              }
             }}
           >
             {t("ui.undo")}

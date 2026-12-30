@@ -98,7 +98,8 @@ export function Filters({ filter, onChange }: FiltersProps) {
               endEntrance();
               const select = event.target;
               flushSync(() => chooseDelegate(select.value));
-              select.focus(); // as the design, on the new screen: not every browser focuses a select it changes
+              if (select.isConnected) select.focus();
+              else document.getElementById("main")?.focus({ preventScroll: true });
             }}
           >
             {[...org.delegates, ...(newDelegate ? [newDelegate] : [])].map((delegate) => (

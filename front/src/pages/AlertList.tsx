@@ -133,6 +133,7 @@ export function AlertList() {
   function recoverRow(alert: Alert) {
     endEntrance();
     const undo = recover(alert.id);
+    document.getElementById("main")?.focus({ preventScroll: true });
     toast(`${alert.clinicName}: ${t("changelog.event_reopened").toLowerCase()}.`, () => {
       endEntrance();
       undo();

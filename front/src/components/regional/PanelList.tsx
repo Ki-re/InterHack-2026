@@ -1,3 +1,5 @@
+import { flushSync } from "react-dom";
+
 import { MoreMetrics } from "@/components/alerts/MoreMetrics";
 import { Icon } from "@/components/ui/icon";
 import { useTranslation } from "@/contexts/LanguageContext";
@@ -181,7 +183,14 @@ export function PanelList({ kpis, levelAlerts }: { kpis: Kpis; levelAlerts: Aler
         ))}
         {clients.length > visible.length && (
           <li>
-            <button type="button" className="all" onClick={() => setAllClients(true)}>
+            <button
+              type="button"
+              className="all"
+              onClick={() => {
+                flushSync(() => setAllClients(true));
+                document.querySelectorAll<HTMLElement>(".rl summary.c")[8]?.focus({ preventScroll: true });
+              }}
+            >
               {t("ui.reg.see_clients", { n: clients.length })}
             </button>
           </li>

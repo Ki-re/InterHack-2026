@@ -590,3 +590,58 @@ test("signed-in error on one delegate offers button to another delegate beside R
   await page.reload();
   await expect(counts(page)).toHaveText(["26", "54", "1", "1"]);
 });
+
+test("focus moves cleanly when Filter select, row Recover, or Toast Undo unmounts, while keeping focus on cached delegate and avoiding inert #main behind open drawer", async ({
+  page,
+  baseURL,
+}) => {
+  await mockApi(page, baseURL!);
+  let releaseAgent2!: () => void;
+  const agent2Gate = new Promise<void>((resolve) => {
+    releaseAgent2 = resolve;
+  });
+  await page.route(
+    (url) => url.pathname === "/api/alerts" && url.searchParams.get("agent_id") === "2",
+    async (route) => {
+      await agent2Gate;
+      await route.fallback();
+    },
+  );
+  await openPreview(page);
+  await expect(counts(page)).toHaveText(["26", "54", "1", "1"]);
+
+  // Switching to an unloaded delegate unmounts Filters -> #main gets focus
+  await page.locator("#flt").click();
+  await page.locator("#del").selectOption("2");
+  await expect(page.locator("#flt")).toHaveCount(0);
+  await expect(page.locator("#main")).toBeFocused();
+
+  releaseAgent2();
+  await expect(counts(page)).toHaveText(["1", "0", "1", "0"]);
+
+  // Switching to an already-loaded delegate keeps focus on #del
+  await page.locator("#flt").click();
+  await page.locator("#del").selectOption("1");
+  await expect(counts(page)).toHaveText(["26", "54", "1", "1"]);
+  await expect(page.locator("#del")).toBeFocused();
+  await page.keyboard.press("Escape");
+
+  // Recover row moves focus to #main, and Undo moves focus to #main
+  await page.locator("#t-attended").click();
+  await page.locator("#tb .row .btn").first().click();
+  await expect(page.locator("#main")).toBeFocused();
+  await expect(page.locator("#undo")).toBeVisible();
+  await page.locator("#undo").click();
+  await expect(page.locator("#main")).toBeFocused();
+
+  // When an open drawer makes #main inert, Undo must not move focus behind the drawer onto #main
+  await page.locator("#tb .row .btn").first().click();
+  await page.evaluate(() => {
+    document.getElementById("dr")?.classList.add("open");
+    document.getElementById("main")?.setAttribute("inert", "");
+  });
+  await page.locator("#undo").click();
+  expect(
+    await page.evaluate(() => document.getElementById("main")?.contains(document.activeElement) ?? false),
+  ).toBe(false);
+});

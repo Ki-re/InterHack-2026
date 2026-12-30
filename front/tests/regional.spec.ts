@@ -164,11 +164,12 @@ test("demo deep levels: breadcrumb, reload, invalid query fallback, 24 clients t
   await page.locator(".rl summary.c").nth(1).click();
   await expect(page.locator(".rl details[open]")).toHaveCount(1);
 
-  // Delegate 0 has 24 clients (8 shown, then Veure els 24 clients)
+  // Delegate 0 has 24 clients (8 shown, then Veure els 24 clients -> focus goes to 9th summary)
   await page.goto("/regional-dashboard?region=east&manager=east-a&delegate=0");
   await expect(page.locator(".rl details")).toHaveCount(8);
   await page.locator(".rl .all").click();
   await expect(page.locator(".rl details")).toHaveCount(24);
+  await expect(page.locator(".rl summary.c").nth(8)).toBeFocused();
 
   // Unknown manager under south falls back to south; unknown region falls back to country
   await page.goto("/regional-dashboard?region=south&manager=east-a");
