@@ -1,20 +1,19 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
+// Who is signed in. No network code here: main.tsx passes the sign-in call in.
+import { useQueryClient } from "@tanstack/react-query";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { withStorage } from "@/lib/storage";
 
+import { authToken, onSessionRejected, setAuthToken } from "./token";
+
 const STORAGE_KEY = "inibsa.salesDelegateSession";
+/** The delegate a manager chose on the delegate screens (workspace/RealWorkspace.tsx). */
+export const DELEGATE_KEY = "keepinibsa.delegate";
 
 export type UserRole = "sales_delegate" | "regional_manager";
 
 export type AuthUser = {
-  id: string;
+  id: number;
   name: string;
   email: string;
   role: UserRole;
@@ -23,115 +22,129 @@ export type AuthUser = {
 export type AuthCredentials = {
   email: string;
   password: string;
-  role?: UserRole;
 };
 
-type StoredSession = {
+export type Session = {
   token: string;
   user: AuthUser;
 };
 
+export type SignIn = (credentials: AuthCredentials, signal: AbortSignal) => Promise<Session>;
+
+export class SignInError extends Error {
+  constructor(readonly kind: "credentials" | "busy" | "unreachable") {
+    super(kind);
+  }
+}
+
 type AuthContextValue = {
   user: AuthUser | null;
-  token: string | null;
+  /** The last session ended without a sign-out here. */
+  expired: boolean;
   isLoading: boolean;
-  login: (credentials: AuthCredentials) => Promise<AuthUser>;
-  register: (credentials: AuthCredentials) => Promise<AuthUser>;
+  login: (credentials: AuthCredentials, signal: AbortSignal) => Promise<AuthUser>;
   logout: () => void;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-function readStoredSession(): StoredSession | null {
-  const rawSession = withStorage(() => localStorage.getItem(STORAGE_KEY));
-
-  if (!rawSession) {
-    return null;
-  }
-
+function parseSession(raw: string): Session | null {
   try {
-    const parsed = JSON.parse(rawSession) as StoredSession;
-    const role = parsed.user.role === "regional_manager" ? "regional_manager" : "sales_delegate";
-    return {
-      ...parsed,
-      user: {
-        ...parsed.user,
-        role,
-      },
-    };
+    const { token, user } = JSON.parse(raw) as Session;
+    const valid =
+      typeof token === "string" &&
+      token !== "" &&
+      !token.startsWith("mock-token") &&
+      typeof user.name === "string" &&
+      typeof user.email === "string" &&
+      (user.role === "sales_delegate" || user.role === "regional_manager");
+    return valid ? { token, user } : null;
   } catch {
-    withStorage(() => localStorage.removeItem(STORAGE_KEY));
     return null;
   }
+}
+
+const storedValue = () => withStorage(() => localStorage.getItem(STORAGE_KEY));
+
+/** The stored session; anything else under its key is removed. */
+function readStoredSession(): Session | null {
+  const raw = storedValue();
+  if (!raw) return null;
+  const session = parseSession(raw);
+  if (!session) withStorage(() => localStorage.removeItem(STORAGE_KEY));
+  return session;
+}
+
+const storedToken = () => parseSession(storedValue() ?? "")?.token ?? null;
+
+/** Another tab may have stored a newer session: that one stays. */
+function removeStoredSession(token: string | null) {
+  if (token && storedToken() === token) withStorage(() => localStorage.removeItem(STORAGE_KEY));
 }
 
 export const hasStoredSession = () => readStoredSession() !== null;
 
-function createMockUser(email: string, role: UserRole): AuthUser {
-  return {
-    id: role === "regional_manager" ? "regional-001" : "delegate-001",
-    name: role === "regional_manager" ? "Regional Manager" : "Delegado de Ventas",
-    email,
-    role,
-  };
-}
+export function AuthProvider({ signIn, children }: { signIn: SignIn; children: ReactNode }) {
+  const queryClient = useQueryClient();
+  const [session, setSession] = useState<Session | null>(() => {
+    const stored = readStoredSession();
+    // before the first render of the screens: their requests start in effects that run before ours
+    setAuthToken(stored?.token ?? null);
+    return stored;
+  });
+  const [expired, setExpired] = useState(false);
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const storedSession = readStoredSession();
-  const [token, setToken] = useState<string | null>(storedSession?.token ?? null);
-  const [user, setUser] = useState<AuthUser | null>(storedSession?.user ?? null);
-
-  const saveSession = useCallback((nextUser: AuthUser) => {
-    const nextSession = {
-      token: `mock-token-${Date.now()}`,
-      user: nextUser,
-    };
-
-    withStorage(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSession)));
-    setToken(nextSession.token);
-    setUser(nextSession.user);
-  }, []);
-
-  const login = useCallback(
-    async (credentials: AuthCredentials) => {
-      const role = credentials.role ?? "sales_delegate";
-      const fallbackEmail =
-        role === "regional_manager" ? "regional@inibsa.local" : "delegado@inibsa.local";
-      const nextUser = createMockUser(credentials.email.trim() || fallbackEmail, role);
-      saveSession(nextUser);
-      return nextUser;
+  /** Nothing of one account may reach the next: the cache goes before the screens change. */
+  const replaceSession = useCallback(
+    (next: Session | null) => {
+      queryClient.clear();
+      withStorage(() => sessionStorage.removeItem(DELEGATE_KEY));
+      setAuthToken(next?.token ?? null);
+      setSession(next);
     },
-    [saveSession],
+    [queryClient],
   );
 
-  const register = useCallback(
-    async (credentials: AuthCredentials) => {
-      const role = credentials.role ?? "sales_delegate";
-      const fallbackEmail =
-        role === "regional_manager" ? "regional@inibsa.local" : "delegado@inibsa.local";
-      const nextUser = createMockUser(credentials.email.trim() || fallbackEmail, role);
-      saveSession(nextUser);
-      return nextUser;
+  useEffect(() => {
+    const end = () => {
+      replaceSession(null);
+      setExpired(true);
+    };
+    onSessionRejected(() => {
+      removeStoredSession(authToken());
+      end();
+    });
+    // another tab signed out or in
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== STORAGE_KEY) return;
+      const token = authToken();
+      if (token && storedToken() !== token) end();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [replaceSession]);
+
+  const login = useCallback(
+    async (credentials: AuthCredentials, signal: AbortSignal) => {
+      const next = await signIn(credentials, signal);
+      signal.throwIfAborted();
+      replaceSession(next);
+      setExpired(false);
+      withStorage(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(next)));
+      return next.user;
     },
-    [saveSession],
+    [signIn, replaceSession],
   );
 
   const logout = useCallback(() => {
-    withStorage(() => localStorage.removeItem(STORAGE_KEY));
-    setToken(null);
-    setUser(null);
-  }, []);
+    removeStoredSession(authToken());
+    replaceSession(null);
+    setExpired(false);
+  }, [replaceSession]);
 
   const value = useMemo(
-    () => ({
-      user,
-      token,
-      isLoading: false,
-      login,
-      register,
-      logout,
-    }),
-    [login, logout, register, token, user],
+    () => ({ user: session?.user ?? null, expired, isLoading: false, login, logout }),
+    [session, expired, login, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

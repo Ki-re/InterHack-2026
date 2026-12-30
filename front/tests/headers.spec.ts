@@ -2,6 +2,9 @@ import { readFileSync } from "node:fs";
 
 import { expect, test } from "@playwright/test";
 
+import { account, mockApi } from "./support/api";
+import { fillLogin } from "./support/flows";
+
 const NGINX_CONF = readFileSync(new URL("../nginx.conf", import.meta.url), "utf8");
 
 const EXPECTED_HEADERS = [
@@ -64,6 +67,7 @@ test("CSP from front/nginx.conf causes zero violations or errors across landing,
   });
 
   page.on("pageerror", (err) => pageErrors.push(err.message));
+  await mockApi(page, baseURL!);
 
   await page.route("**/*", async (route) => {
     const req = route.request();
@@ -81,7 +85,7 @@ test("CSP from front/nginx.conf causes zero violations or errors across landing,
         },
       });
     }
-    return route.continue();
+    return route.fallback(); // to the mock of the API, then to the server
   });
 
   const collectViolations = async () => {
@@ -131,8 +135,8 @@ test("CSP from front/nginx.conf causes zero violations or errors across landing,
   await page.getByLabel(/Contrasenya/).fill("");
   await page.locator('button[type="submit"]').click();
   await expect(page.getByRole("alert")).toBeVisible();
-  await page.getByLabel(/Contrasenya/).fill("demo1234");
-  await page.locator('button[type="submit"]').click();
+  await fillLogin(page, account("regional_manager").email);
+  await expect(page).toHaveURL(/\/regional-dashboard$/);
   await collectViolations();
 
   expect(cspViolations).toEqual([]);

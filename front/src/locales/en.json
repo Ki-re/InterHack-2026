@@ -19,20 +19,20 @@
     "title": "Sales Alerts Dashboard",
     "description": "Access for Sales Delegates. Review churn signals, purchase propensity and operational recommendations in a view ready for backend integration.",
     "role": "Sales Delegate",
-    "mock_login": "Demo login. No real authentication is required.",
     "email": "Email",
     "password": "Password",
     "entering": "Entering...",
     "submit": "Enter dashboard",
     "error_required": "Enter email and password to log in.",
-    "error_failed": "Could not log in.",
+    "error_credentials": "Wrong email or password.",
+    "error_busy": "Too many attempts. Wait a minute and try again.",
+    "error_unreachable": "The server did not answer. Try again in a moment.",
     "signals": {
       "churn": "Churn risk",
       "buy": "Purchase",
       "clients": "Clients"
     },
     "role_selector": {
-      "label": "Access profile",
       "regional": "Regional Management",
       "regional_desc": "Aggregated view by area, Managers and Agents.",
       "delegate": "Sales Delegate",
@@ -666,8 +666,8 @@
       "needles": "needles"
     },
     "real": {
-      "bar": "Trial session: actions change the screen but are not saved",
-      "bar_short": "Trial session: nothing is saved",
+      "bar": "Signed in: actions change the screen but are not saved",
+      "bar_short": "Signed in: nothing is saved",
       "reference": "Data up to {{date}}",
       "say_late": "The model expected an order on *{{expected}}*. The last one was on *{{lastDate}}*.",
       "say_due": "The model expects the next order on *{{expected}}*. The last one was on *{{lastDate}}*.",

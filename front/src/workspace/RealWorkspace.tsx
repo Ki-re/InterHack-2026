@@ -4,20 +4,17 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { getRegionalDashboard } from "@/api/regional-dashboard";
-import { useAuth } from "@/auth/auth-context";
+import { DELEGATE_KEY, useAuth } from "@/auth/auth-context";
 import { daysBetween } from "@/domain/dates";
 import type { Alert, Notice } from "@/domain/types";
 import { useAgents } from "@/hooks/useAgents";
 import { useAlerts } from "@/hooks/useAlerts";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useGo } from "@/lib/navigate";
-import { withStorage } from "@/lib/storage";
 import type { Notification } from "@/types/notifications";
 
 import { alertsWeekAgo, delegateData, instant, realKpis, regionalData, type RealData } from "./adapters";
 import { useMemoryActions, WorkspaceContext, type Workspace } from "./WorkspaceContext";
-
-const DELEGATE_KEY = "keepinibsa.delegate";
 
 function storedDelegate() {
   try {
@@ -86,9 +83,7 @@ export function RealWorkspace({ area, children }: { area: Workspace["role"]; chi
   signOut.current = logout;
   useEffect(
     () => () => {
-      if (!leaving.current) return;
-      signOut.current();
-      withStorage(() => sessionStorage.removeItem(DELEGATE_KEY));
+      if (leaving.current) signOut.current();
     },
     [],
   );

@@ -722,7 +722,7 @@ test("history entries keep demo or session identity across Back, Forward, and bl
     await page.goBack();
     await expect(page).toHaveURL(new RegExp(`${sessionPath}$`));
     await expect(page.locator(".demo")).not.toContainText(LABEL);
-    await expect(page.locator(".demo")).toContainText("Sessió de prova:");
+    await expect(page.locator(".demo")).toContainText("Sessió iniciada:");
     await expect(page.locator(".hd .role")).toContainText(sessionRoleText);
 
     // 2. Ctrl-click Exit -> Back -> check specifically on delegate alert 1 and regional table
@@ -750,17 +750,15 @@ test("history entries keep demo or session identity across Back, Forward, and bl
     const blockedContext = await page.context().browser()!.newContext({ baseURL });
     const blockedPage = await blockedContext.newPage();
     const blockedApi = await mockApi(blockedPage, baseURL!);
-    await blockedPage.addInitScript((role) => {
-      localStorage.setItem(
-        "keepinibsa_demo_session",
-        JSON.stringify({ token: "mock-token", user: { id: 1, name: "Test", email: "t@e.st", role, region: null, delegateId: 1 } }),
-      );
+    // first: the seed writes its own mark before the page's sessionStorage starts to refuse
+    await seedSession(blockedPage, savedRole);
+    await blockedPage.addInitScript(() => {
       const origSet = Storage.prototype.setItem;
       Storage.prototype.setItem = function (k: string, v: string) {
         if (this === window.sessionStorage) throw new DOMException("QuotaExceededError", "QuotaExceededError");
         return origSet.call(this, k, v);
       };
-    }, savedRole);
+    });
     await blockedPage.goto(`/demo`);
     await blockedPage.getByRole("button", { name: BUTTON[demoRole] }).locator(".btn").click();
     await expect(blockedPage).toHaveURL(new RegExp(`${HOME[demoRole]}$`));
@@ -773,6 +771,14 @@ test("history entries keep demo or session identity across Back, Forward, and bl
     await blockedTab.reload();
     await expect(blockedTab.locator(".demo")).toContainText(LABEL);
     expect(blockedApi.requests).toEqual([]);
+    await blockedTab.close();
+
+    // the saved session was one the app takes: after the demo it opens the real workspace
+    await leave(blockedPage);
+    await blockedPage.goto(sessionPath);
+    await expect(blockedPage.locator(".demo")).toContainText("Sessió iniciada:");
+    await expect(blockedPage.locator(".hd .role")).toContainText(sessionRoleText);
+    expect(blockedApi.requests.length).toBeGreaterThan(0);
     await blockedContext.close();
 
     expect(beforeDemoCount).toBeGreaterThan(0);

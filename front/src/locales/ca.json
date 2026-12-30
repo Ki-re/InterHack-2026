@@ -19,20 +19,20 @@
     "title": "Dashboard d'Alertes de Vendes",
     "description": "Accés per al Delegat de Vendes. Revisa senyals de fuga, propensió de compra i recomanacions operatives en una vista preparada per a integració backend.",
     "role": "Delegat de Vendes",
-    "mock_login": "Inici de sessió de prova. No es requereix autenticació real.",
     "email": "Correu electrònic",
     "password": "Contrasenya",
     "entering": "Entrant...",
     "submit": "Entrar al dashboard",
     "error_required": "Introdueix correu i contrasenya per iniciar sessió.",
-    "error_failed": "No s'ha pogut iniciar la sessió.",
+    "error_credentials": "Correu o contrasenya incorrectes.",
+    "error_busy": "Massa intents. Espera un minut i torna-ho a provar.",
+    "error_unreachable": "El servidor no respon. Torna-ho a provar d'aquí a un moment.",
     "signals": {
       "churn": "Risc de fuga",
       "buy": "Compra",
       "clients": "Clients"
     },
     "role_selector": {
-      "label": "Perfil d'accés",
       "regional": "Direcció regional",
       "regional_desc": "Visió agregada per zona, mànagers i agents.",
       "delegate": "Delegat de vendes",
@@ -666,8 +666,8 @@
       "needles": "d’agulles"
     },
     "real": {
-      "bar": "Sessió de prova: les accions canvien la pantalla, però no es desen",
-      "bar_short": "Sessió de prova: res no es desa",
+      "bar": "Sessió iniciada: les accions canvien la pantalla, però no es desen",
+      "bar_short": "Sessió iniciada: res no es desa",
       "reference": "Dades fins al {{date}}",
       "say_late": "El model esperava una comanda el *{{expected}}*. L’última és del *{{lastDate}}*.",
       "say_due": "El model espera la pròxima comanda el *{{expected}}*. L’última és del *{{lastDate}}*.",

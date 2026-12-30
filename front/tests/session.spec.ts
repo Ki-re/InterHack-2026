@@ -1,0 +1,335 @@
+// The real sign-in: what is sent and kept, and how a session ends.
+import { expect, test, type Page, type Route } from "@playwright/test";
+
+import { PASSWORD, account, mockApi } from "./support/api";
+import { enterDemo } from "./support/session";
+import {
+  SESSION_KEY,
+  chooseLanguage,
+  fillLogin,
+  findAlert,
+  seedSession,
+  sessionValue,
+  signIn,
+  signOut,
+} from "./support/flows";
+
+const stored = (page: Page) => page.evaluate((key) => localStorage.getItem(key), SESSION_KEY);
+const store = (page: Page, value: string) =>
+  page.evaluate(([key, session]) => localStorage.setItem(key, session), [SESSION_KEY, value] as const);
+const storedToken = async (page: Page) => JSON.parse((await stored(page)) ?? "{}").token as string | undefined;
+const chosenDelegate = (page: Page) => page.evaluate(() => sessionStorage.getItem("keepinibsa.delegate"));
+
+/** A new history entry that the router follows, without a new document. */
+const visit = (page: Page, url: string) =>
+  page.evaluate((to) => {
+    history.pushState({ usr: null, key: to, idx: history.state.idx + 1 }, "", to);
+    dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
+  }, url);
+
+/** Keeps the matching requests of the page unanswered; the test answers them later. */
+async function hold(page: Page, url: string, wanted: (route: Route) => boolean = () => true) {
+  const held: Route[] = [];
+  await page.route(url, (route) => (wanted(route) ? void held.push(route) : route.fallback()));
+  return held;
+}
+
+const REFUSED = { status: 401, json: { detail: "Could not validate credentials." } };
+const bar = (page: Page) => page.locator(".demo");
+const clinic1 = (page: Page) => page.getByText("Clínica de prova 001");
+
+for (const role of ["sales_delegate", "regional_manager"] as const) {
+  test(`a ${role} signs in with address and password, and every later call carries that token`, async ({
+    page,
+    baseURL,
+  }) => {
+    const api = await mockApi(page, baseURL!);
+    await page.goto("/login");
+    await page.evaluate(() => sessionStorage.setItem("keepinibsa.delegate", "2"));
+    const user = account(role);
+    await fillLogin(page, `  ${user.email} `);
+
+    await expect(page).toHaveURL(role === "regional_manager" ? /\/regional-dashboard$/ : /\/dashboard$/);
+    await expect(bar(page)).toContainText("Sessió iniciada");
+    await page.waitForLoadState("networkidle");
+    expect(await chosenDelegate(page)).toBeNull();
+    const session = JSON.parse((await stored(page))!);
+    expect(session.user).toEqual(user);
+
+    const [first, ...later] = api.requests;
+    expect([first.method, first.path, first.headers.authorization]).toEqual(["POST", "/auth/login", undefined]);
+    expect(later.length).toBeGreaterThan(0);
+    expect(later.map((r) => r.headers.authorization)).toEqual(later.map(() => `Bearer ${session.token}`));
+  });
+}
+
+const WRONG = "Correu o contrasenya incorrectes.";
+const BUSY = "Massa intents. Espera un minut i torna-ho a provar.";
+const DOWN = "El servidor no respon. Torna-ho a provar d’aquí a un moment.";
+
+for (const [name, status, message] of [
+  ["wrong credentials", 401, WRONG],
+  ["a password the server does not take", 422, WRONG],
+  ["too many attempts", 429, BUSY],
+  ["a server error", 500, DOWN],
+  ["sign-in switched off", 503, DOWN],
+  ["no answer", 0, DOWN],
+  ["a page instead of an answer", 200, DOWN],
+] as const) {
+  test(`sign-in refused, ${name}: its own message, nothing kept`, async ({ page, baseURL }) => {
+    await mockApi(page, baseURL!);
+    await page.route("**/api/auth/login", (route) =>
+      status === 0
+        ? route.abort()
+        : status === 200
+          ? route.fulfill({ contentType: "text/html", body: "<p>Server words</p>" })
+          : route.fulfill({ status, json: { detail: "Server words" } }),
+    );
+    await page.goto("/login");
+    await fillLogin(page, account("sales_delegate").email);
+
+    await expect(page.getByRole("alert")).toHaveText(message);
+    await expect(page.locator("#main")).not.toContainText("Server words");
+    for (const field of ["#login-email", "#login-password"]) {
+      await expect(page.locator(field)).toHaveAttribute("aria-describedby", "login-error");
+      expect(await page.locator(field).getAttribute("aria-invalid")).toBe(message === WRONG ? "true" : null);
+    }
+    await expect(page).toHaveURL(/\/login$/);
+    expect(await stored(page)).toBeNull();
+    await expect(page.locator('button[type="submit"]')).toBeEnabled();
+  });
+}
+
+test("the messages follow the language", async ({ page, baseURL }) => {
+  await mockApi(page, baseURL!);
+  await page.goto("/login");
+  for (const [code, message] of [
+    ["ES", "Correo o contraseña incorrectos."],
+    ["EN", "Wrong email or password."],
+  ] as const) {
+    await chooseLanguage(page, code);
+    await page.locator("#login-email").fill("nobody@example.test");
+    await page.locator("#login-password").fill(PASSWORD);
+    await page.locator('button[type="submit"]').click();
+    await expect(page.getByRole("alert")).toHaveText(message);
+  }
+});
+
+const user = account("sales_delegate");
+for (const [name, value] of [
+  ["a mock token", JSON.stringify({ token: "mock-token-1", user })],
+  ["text that is not JSON", "{"],
+  ["no user", JSON.stringify({ token: "x" })],
+  ["no token", JSON.stringify({ user })],
+  ["an unknown role", JSON.stringify({ token: "x", user: { ...user, role: "admin" } })],
+] as const) {
+  test(`a stored session with ${name} is dropped at start`, async ({ page, baseURL }) => {
+    const api = await mockApi(page, baseURL!);
+    await page.goto("/login");
+    await store(page, value);
+    await page.goto("/dashboard");
+
+    await expect(page).toHaveURL(/\/demo$/);
+    expect(await stored(page)).toBeNull();
+    expect(api.requests).toEqual([]);
+  });
+}
+
+test("a session the server no longer takes ends on the sign-in screen", async ({ page, baseURL }) => {
+  await mockApi(page, baseURL!);
+  await page.goto("/login");
+  await store(page, sessionValue("sales_delegate", 1, "expired"));
+  await page.goto("/dashboard");
+
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.locator("#login-email")).toBeVisible();
+  expect(await stored(page)).toBeNull();
+
+  await fillLogin(page, user.email);
+  await expect(await findAlert(page, "Clínica de prova 001")).toBeVisible();
+});
+
+test("403 is an ordinary error; a 401 in the middle of a session ends it", async ({ page, baseURL }) => {
+  await mockApi(page, baseURL!);
+  await page.clock.install();
+  await seedSession(page, "regional_manager");
+  await page.goto("/dashboard");
+  await page.locator("#flt").click();
+  await page.locator("#del").selectOption("2");
+  await page.keyboard.press("Escape");
+  expect(await chosenDelegate(page)).toBe("2");
+
+  // the notices are asked for again every minute
+  let status = 403;
+  let polls = 0;
+  await page.route("**/api/notifications*", (route) => {
+    polls += 1;
+    return route.fulfill({ status, json: { detail: "no" } });
+  });
+  await page.clock.fastForward(61_000);
+  await expect.poll(() => polls).toBe(1);
+  await expect(page).toHaveURL(/\/dashboard$/);
+  expect(await storedToken(page)).toBeDefined();
+
+  status = 401;
+  await page.clock.fastForward(61_000);
+  await expect(page).toHaveURL(/\/login$/);
+  expect(await stored(page)).toBeNull();
+  expect(await chosenDelegate(page)).toBeNull();
+});
+
+test("a refused session does not remove a newer one stored meanwhile", async ({ page, baseURL }) => {
+  await mockApi(page, baseURL!);
+  await seedSession(page, "sales_delegate");
+  const held = await hold(page, "**/api/alerts*");
+  await page.goto("/dashboard");
+  await expect.poll(() => held.length).toBe(1);
+
+  const newer = sessionValue("sales_delegate", 2, "newer");
+  await store(page, newer); // no storage event in the tab that writes
+  await held[0].fulfill(REFUSED);
+
+  await expect(page).toHaveURL(/\/login$/);
+  expect(await stored(page)).toBe(newer);
+});
+
+test("signing out removes its own stored session only", async ({ page, baseURL }) => {
+  await mockApi(page, baseURL!);
+  await seedSession(page, "sales_delegate");
+  await page.goto("/dashboard");
+  await expect(await findAlert(page, "Clínica de prova 001")).toBeVisible();
+
+  const newer = sessionValue("sales_delegate", 2, "newer");
+  await store(page, newer);
+  await signOut(page);
+
+  await expect(page).toHaveURL(/\/$/);
+  expect(await stored(page)).toBe(newer);
+});
+
+test("a late 401 of an old token does not end the next session", async ({ page, baseURL }) => {
+  await mockApi(page, baseURL!);
+  await seedSession(page, "sales_delegate");
+  const held = await hold(page, "**/api/alerts*", (route) => route.request().url().endsWith("agent_id=1"));
+  await page.goto("/dashboard");
+  await expect.poll(() => held.length).toBe(1);
+
+  await signOut(page);
+  await expect(page).toHaveURL(/\/$/);
+  await visit(page, "/login");
+  await fillLogin(page, account("sales_delegate", 2).email);
+  await expect(page.locator(".hd .role")).toHaveText("Delegat de prova 2");
+
+  await held[0].fulfill(REFUSED);
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.locator(".hd .role")).toHaveText("Delegat de prova 2");
+  expect(await storedToken(page)).toContain("test.sales_delegate.2.");
+});
+
+test("a 401 that arrives while a demo is open leaves the demo on the screen", async ({ page, baseURL }) => {
+  await mockApi(page, baseURL!);
+  await seedSession(page, "sales_delegate");
+  const held = await hold(page, "**/api/alerts*");
+  await page.goto("/dashboard");
+  await expect.poll(() => held.length).toBe(1);
+
+  await visit(page, "/demo");
+  await page.locator("#ro0 .btn").click();
+  await expect(bar(page)).toContainText("Mode demo:");
+  await held[0].fulfill(REFUSED);
+
+  await expect.poll(() => stored(page)).toBeNull();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(bar(page)).toContainText("Mode demo:");
+});
+
+test("a wrong password keeps a running demo", async ({ page, baseURL }) => {
+  await mockApi(page, baseURL!);
+  await enterDemo(page, "delegate");
+  await visit(page, "/login");
+  await fillLogin(page, user.email, "not-the-password");
+
+  await expect(page.getByRole("alert")).toHaveText(WRONG);
+  expect(await page.evaluate(() => sessionStorage.getItem("keepinibsa.demo"))).toBe("delegate");
+});
+
+test("a sign-in answered after the visitor entered the demo changes nothing", async ({ page, baseURL }) => {
+  await mockApi(page, baseURL!);
+  const held = await hold(page, "**/api/auth/login");
+  await page.goto("/login");
+  await fillLogin(page, user.email);
+  await expect.poll(() => held.length).toBe(1);
+
+  await page.locator('a[href="/demo"]').click();
+  await page.locator("#ro0 .btn").click();
+  await expect(bar(page)).toContainText("Mode demo:");
+  await held[0].fallback().catch(() => {}); // the page may have given the request up
+  await page.waitForTimeout(500);
+
+  expect(await stored(page)).toBeNull();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(bar(page)).toContainText("Mode demo:");
+});
+
+test("a second account on the same page sees nothing of the first", async ({ page, baseURL }) => {
+  const api = await mockApi(page, baseURL!);
+  await signIn(page, "sales_delegate");
+  await expect(await findAlert(page, "Clínica de prova 001")).toBeVisible();
+  await signOut(page);
+  await expect(page).toHaveURL(/\/$/);
+
+  const held = await hold(page, "**/api/agents");
+  const before = api.requests.length;
+  await visit(page, "/login");
+  await fillLogin(page, account("sales_delegate", 2).email);
+  await expect.poll(() => held.length).toBe(1);
+
+  await expect(page.locator("#main .sk").first()).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("Delegat de prova 1");
+  await expect(clinic1(page)).toHaveCount(0);
+
+  await held[0].fallback();
+  await expect(page.locator(".hd .role")).toHaveText("Delegat de prova 2");
+  await expect(clinic1(page)).toHaveCount(0);
+  await page.waitForLoadState("networkidle");
+  expect(api.requests.slice(before).filter((r) => r.path.includes("agent_id=1"))).toEqual([]);
+});
+
+for (const [name, change] of [
+  ["signs out", (other: Page) => signOut(other)],
+  ["holds another account", (other: Page) => store(other, sessionValue("sales_delegate", 2, "other"))],
+  ["is wiped", (other: Page) => other.evaluate(() => localStorage.clear())],
+] as const) {
+  test(`a tab drops its session when another tab ${name}`, async ({ page, context, baseURL }) => {
+    await mockApi(page, baseURL!);
+    await page.clock.install();
+    await signIn(page, "sales_delegate");
+    await expect(page.locator(".hd .role")).toHaveText("Delegat de prova 1");
+
+    // an answer of this session that is still on its way
+    const held = await hold(page, "**/api/notifications*");
+    await page.clock.fastForward(61_000);
+    await expect.poll(() => held.length).toBe(1);
+    const sent: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("/api/")) sent.push(request.url());
+    });
+
+    const other = await context.newPage();
+    await other.goto("/dashboard");
+    await expect(other.locator(".hd .role")).toHaveText("Delegat de prova 1");
+    await other.evaluate(() => localStorage.setItem("app_lang", "ca")); // another key: nothing happens
+    await expect(page.locator(".hd .role")).toHaveText("Delegat de prova 1");
+    await change(other);
+
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(bar(page)).toHaveCount(0);
+    await held[0].fallback();
+    await page.clock.fastForward(61_000);
+    await page.waitForTimeout(500);
+    await expect(page.locator("body")).not.toContainText("Delegat de prova 1");
+    await expect(clinic1(page)).toHaveCount(0);
+    expect(sent).toEqual([]);
+  });
+}

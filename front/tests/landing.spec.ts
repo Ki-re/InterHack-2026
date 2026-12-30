@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import { mockApi } from "./support/api";
-import { seedSession, SESSION_KEY } from "./support/flows";
+import { seedSession, SESSION_KEY, sessionValue } from "./support/flows";
 
 function trackTraffic(page: Page, baseURL: string) {
   const api: string[] = [];
@@ -584,13 +584,7 @@ test("signed-in visitor clicking any landing demo CTA opens chooser, demo uses z
     await page.goto("/");
     await page.evaluate(
       ([key, value]) => localStorage.setItem(key, value),
-      [
-        SESSION_KEY,
-        JSON.stringify({
-          token: "mock-token-1",
-          user: { id: `${role}-1`, name: "Test", email: "prova@example.test", role },
-        }),
-      ] as const,
+      [SESSION_KEY, sessionValue(role)] as const,
     );
 
     for (const cta of ["#hroles", "#sroles", "#eroles"] as const) {

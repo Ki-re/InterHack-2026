@@ -2,7 +2,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-import { agentRows, alertRows, mockApi, regionalResponse } from "./support/api";
+import { PASSWORD, account, agentRows, alertRows, bearer, mockApi, regionalResponse } from "./support/api";
 import {
   SESSION_KEY,
   alertEntry,
@@ -17,6 +17,7 @@ import {
   openAlert,
   openNotices,
   seedSession,
+  sessionValue,
   showExplanation,
   signIn,
   signInWithEmptyPassword,
@@ -60,11 +61,13 @@ test("a regional manager signs in to /regional-dashboard and only reads it", asy
   await page.waitForLoadState("networkidle");
 
   expect(errors).toEqual([]);
-  expect(new Set(api.requests.map((r) => `${r.method} ${r.path}`))).toEqual(new Set(["GET /regional-dashboard"]));
+  expect(new Set(api.requests.map((r) => `${r.method} ${r.path}`))).toEqual(
+    new Set(["POST /auth/login", "GET /regional-dashboard"]),
+  );
   expect(api.outside).toEqual([]);
 });
 
-test("a session stored by today's app opens the dashboard", async ({ page, baseURL }) => {
+test("a stored session opens the dashboard", async ({ page, baseURL }) => {
   await mockApi(page, baseURL!);
   await seedSession(page, "sales_delegate");
   await page.goto("/dashboard");
@@ -149,20 +152,23 @@ test("logout clears the stored session", async ({ page, baseURL }) => {
 test("the mock can fail, be empty, never answer, and lets nothing out", async ({ page, baseURL }) => {
   const api = await mockApi(page, baseURL!);
   await page.goto("/login");
-  const ask = (url: string) =>
-    page.evaluate(async (target) => {
+  const ask = (url: string, token = "") =>
+    page.evaluate(async ([target, held]) => {
       try {
-        const response = await fetch(target, { signal: AbortSignal.timeout(500) });
+        const headers: HeadersInit = held ? { authorization: `Bearer ${held}` } : {};
+        const response = await fetch(target, { headers, signal: AbortSignal.timeout(500) });
         return `${response.status} ${await response.text()}`;
       } catch (error) {
         return (error as Error).name;
       }
-    }, url);
+    }, [url, token] as const);
 
+  expect(await ask("/api/agents")).toMatch(/^401 /);
   api.mode = "error";
   expect(await ask("/api/agents")).toMatch(/^500 /);
   api.mode = "empty";
-  expect(await ask("/api/alerts?agent_id=1")).toBe("200 []");
+  expect(await ask("/api/alerts?agent_id=1", bearer("sales_delegate"))).toBe("200 []");
+  expect(await ask("/api/alerts?agent_id=2", bearer("sales_delegate"))).toMatch(/^403 /);
   api.mode = "hang";
   expect(await ask("/api/agents")).toBe("TimeoutError");
   api.mode = "ok";
@@ -172,33 +178,37 @@ test("the mock can fail, be empty, never answer, and lets nothing out", async ({
 
 // Signed-in workspace routing by route area across both roles and stored delegates.
 const delegateGets = (id: number) => ["GET /agents", `GET /alerts?agent_id=${id}`, `GET /notifications?agent_id=${id}`];
+const regionalGets = ["GET /regional-dashboard"];
 
+// A delegate has one choice, themselves, and no regional screens; a manager has every delegate.
 const workspaces = [
-  { path: "/dashboard", stored: null, gets: delegateGets(1) },
-  { path: "/dashboard", stored: "2", gets: delegateGets(2) },
-  { path: "/dashboard", stored: "99", gets: delegateGets(1) }, // not a delegate: the first one
-  { path: "/regional-dashboard", stored: null, gets: ["GET /regional-dashboard"] },
-];
+  { role: "sales_delegate", path: "/dashboard", stored: null, gets: delegateGets(1) },
+  { role: "sales_delegate", path: "/dashboard", stored: "2", gets: delegateGets(1) },
+  { role: "sales_delegate", path: "/dashboard", stored: "99", gets: delegateGets(1) },
+  { role: "sales_delegate", path: "/regional-dashboard", stored: null, gets: delegateGets(1) },
+  { role: "regional_manager", path: "/dashboard", stored: null, gets: delegateGets(1) },
+  { role: "regional_manager", path: "/dashboard", stored: "2", gets: delegateGets(2) },
+  { role: "regional_manager", path: "/dashboard", stored: "99", gets: delegateGets(1) }, // not a delegate: the first one
+  { role: "regional_manager", path: "/regional-dashboard", stored: null, gets: regionalGets },
+] as const;
 
-for (const role of ["sales_delegate", "regional_manager"] as const) {
-  for (const { path, stored, gets } of workspaces) {
-    test(`signed-in: a ${role} on ${path}, stored delegate ${stored}, only reads`, async ({ page, baseURL }) => {
-      const api = await mockApi(page, baseURL!);
-      await seedSession(page, role);
-      await page.addInitScript((id) => {
-        if (id) sessionStorage.setItem("keepinibsa.delegate", id);
-      }, stored);
-      const sent = () => api.requests.map((r) => `${r.method} ${r.path}`).sort();
-      await page.goto(path);
+for (const { role, path, stored, gets } of workspaces) {
+  test(`signed-in: a ${role} on ${path}, stored delegate ${stored}, only reads`, async ({ page, baseURL }) => {
+    const api = await mockApi(page, baseURL!);
+    await seedSession(page, role);
+    await page.addInitScript((id) => {
+      if (id) sessionStorage.setItem("keepinibsa.delegate", id);
+    }, stored);
+    const sent = () => api.requests.map((r) => `${r.method} ${r.path}`).sort();
+    await page.goto(path);
 
-      await expect.poll(sent).toEqual([...gets].sort());
-      await page.waitForLoadState("networkidle");
-      expect(sent()).toEqual([...gets].sort());
-      // the workspace took the data without throwing: the screen is still there
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      expect(api.outside).toEqual([]);
-    });
-  }
+    await expect.poll(sent).toEqual([...gets].sort());
+    await page.waitForLoadState("networkidle");
+    expect(sent()).toEqual([...gets].sort());
+    // the workspace took the data without throwing: the screen is still there
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    expect(api.outside).toEqual([]);
+  });
 }
 
 for (const role of ["sales_delegate", "regional_manager"] as const) {
@@ -229,7 +239,7 @@ for (const role of ["sales_delegate", "regional_manager"] as const) {
 
 test("signing out forgets the chosen delegate", async ({ page, baseURL }) => {
   await mockApi(page, baseURL!);
-  await seedSession(page, "sales_delegate");
+  await seedSession(page, "regional_manager");
   await page.goto("/login");
   // not an init script: it would set the key again
   await page.evaluate(() => {
@@ -245,7 +255,7 @@ test("signing out forgets the chosen delegate", async ({ page, baseURL }) => {
 
 const tabCounts = (page: Parameters<typeof mockApi>[0]) => page.locator(".tabs .n");
 
-test("signed-in delegate workflow with 82 rows and null dates: open, act, undo, dismiss, recover, notices, delegate switch, bar text, and GET only", async ({
+test("signed-in delegate workflow with 82 rows and null dates: open, act, undo, dismiss, recover, notices, bar text, and GET only", async ({
   page,
   baseURL,
 }) => {
@@ -255,9 +265,9 @@ test("signed-in delegate workflow with 82 rows and null dates: open, act, undo, 
 
   // Session bar in ca, es, en never claims no external service is called.
   for (const [lang, expected] of [
-    ["es", "Sesión de prueba: las acciones cambian la pantalla, pero no se guardan"],
-    ["en", "Trial session: actions change the screen but are not saved"],
-    ["ca", "Sessió de prova: les accions canvien la pantalla, però no es desen"],
+    ["es", "Sesión iniciada: las acciones cambian la pantalla, pero no se guardan"],
+    ["en", "Signed in: actions change the screen but are not saved"],
+    ["ca", "Sessió iniciada: les accions canvien la pantalla, però no es desen"],
   ] as const) {
     await page.locator(`.lang button[lang="${lang}"]`).click();
     await expect(page.locator(".demo")).toContainText(expected, { useInnerText: true });
@@ -317,8 +327,20 @@ test("signed-in delegate workflow with 82 rows and null dates: open, act, undo, 
   await page.locator(".asl .dh button").click();
   await expect(unreadCount(page)).toHaveCount(0);
 
-  // Change of delegate on /dashboard -> delegate 2 (2 rows, 1 unread), then delegate 3 (empty).
-  await page.locator(".asl .back").click();
+  expect(api.requests.filter((r) => ["POST", "PUT", "PATCH", "DELETE"].includes(r.method))).toEqual([]);
+  expect(api.outside).toEqual([]);
+});
+
+test("a manager switches delegates on the delegate screens: rows, unread notices and the empty state", async ({
+  page,
+  baseURL,
+}) => {
+  const api = await mockApi(page, baseURL!);
+  await seedSession(page, "regional_manager");
+  await page.goto("/dashboard");
+  await expect(tabCounts(page)).toHaveText(["26", "54", "1", "1"]);
+
+  // delegate 2 (2 rows, 1 unread), then delegate 3 (empty)
   await page.locator("#flt").click();
   await page.locator("#del").selectOption("2");
   await page.keyboard.press("Escape");
@@ -330,7 +352,7 @@ test("signed-in delegate workflow with 82 rows and null dates: open, act, undo, 
   await page.keyboard.press("Escape");
   await expect(page.locator(".state h2")).toHaveText("Aquest delegat encara no té alertes");
 
-  expect(api.requests.filter((r) => ["POST", "PUT", "PATCH", "DELETE"].includes(r.method))).toEqual([]);
+  expect(api.requests.filter((r) => r.method !== "GET")).toEqual([]);
   expect(api.outside).toEqual([]);
 });
 
@@ -348,9 +370,9 @@ test("signed-in regional workflow: levels, table sort, clinic drill + Back, one 
 
   // Session bar in ca/es/en has no demo label or "no external services" promise
   for (const [lang, expected] of [
-    ["es", "Sesión de prueba: las acciones cambian la pantalla, pero no se guardan"],
-    ["en", "Trial session: actions change the screen but are not saved"],
-    ["ca", "Sessió de prova: les accions canvien la pantalla, però no es desen"],
+    ["es", "Sesión iniciada: las acciones cambian la pantalla, pero no se guardan"],
+    ["en", "Signed in: actions change the screen but are not saved"],
+    ["ca", "Sessió iniciada: les accions canvien la pantalla, però no es desen"],
   ] as const) {
     await page.locator(`.lang button[lang="${lang}"]`).click();
     await expect(page.locator(".demo")).toContainText(expected, { useInnerText: true });
@@ -463,12 +485,12 @@ test("signed-in regional error and retry sends one more GET, HTTP 403 shows erro
   await expect(page.locator("body")).not.toContainText("Cap clínica en risc aquí");
 });
 
-test("role and address access stays unchanged after T22b, unknown figures stay em-dash across views, and signed-in regional views pass axe and reduced motion", async ({
+test("each role keeps to its addresses, unknown figures stay em-dash across views, and signed-in regional views pass axe and reduced motion", async ({
   page,
   browser,
   baseURL,
 }) => {
-  await mockApi(page, baseURL!);
+  const api = await mockApi(page, baseURL!);
 
   // 1. Unauthenticated redirects to /demo with zero API calls
   for (const path of ["/regional-dashboard", "/regional-dashboard/table", "/regional-dashboard/clinics"]) {
@@ -491,7 +513,7 @@ test("role and address access stays unchanged after T22b, unknown figures stay e
   await expect(page.locator(".tbl tbody tr").first().locator("td").nth(2)).toHaveText("—");
   await expect(page.locator(".tbl tbody tr").first().locator("td").nth(2).locator(".dl")).toHaveCount(0);
 
-  // 3. Access parity: regional_manager also reaches /dashboard & /assistant; sales_delegate reaches all regional paths
+  // 3. A manager also reaches /dashboard and /assistant; a delegate is sent from every regional path to /dashboard
   await page.goto("/dashboard");
   await expect(tabCounts(page)).toHaveText(["26", "54", "1", "1"]);
   await expect(unreadCount(page)).toHaveText("3");
@@ -501,21 +523,18 @@ test("role and address access stays unchanged after T22b, unknown figures stay e
   await expect(page.locator(".asl h1")).toHaveText("Notificacions");
 
   await page.unroute("**/api/regional-dashboard");
-  await page.evaluate((key) => {
-    localStorage.setItem(
-      key,
-      JSON.stringify({
-        token: "mock-token-1",
-        user: { id: "delegate-001", name: "Delegado de Ventas", email: "prova@example.test", role: "sales_delegate" },
-      }),
-    );
-  }, SESSION_KEY);
-  await page.goto("/regional-dashboard");
-  await expect(page.locator("#ph")).toHaveText("Totes les regions");
-  await page.goto("/regional-dashboard/table");
-  await expect(page.locator("table.tbl tbody tr")).toHaveCount(2);
-  await page.goto("/regional-dashboard/clinics");
-  await expect(page.locator("#ph")).toHaveText("2 clíniques en risc");
+  const manager = await page.evaluate((key) => localStorage.getItem(key), SESSION_KEY);
+  const store = (value: string) =>
+    page.evaluate(([key, session]) => localStorage.setItem(key, session), [SESSION_KEY, value] as const);
+  await store(sessionValue("sales_delegate"));
+  const before = api.requests.length;
+  for (const path of ["/regional-dashboard", "/regional-dashboard/table", "/regional-dashboard/clinics"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(tabCounts(page)).toHaveText(["26", "54", "1", "1"]);
+  }
+  expect(api.requests.slice(before).filter((r) => r.path.startsWith("/regional"))).toEqual([]);
+  await store(manager!);
 
   // 4. Axe at 1366x650 and 390x844 on all 3 regional views
   await page.unroute("**/api/regional-dashboard");
@@ -542,11 +561,11 @@ test("role and address access stays unchanged after T22b, unknown figures stay e
   await ctxReduced.close();
 });
 
-test("T25 login screen: new editorial look, attributes, trial text in 3 languages, demo link, field-tied errors, double-submit guard, viewports, and axe", async ({
+test("T25 login screen: new editorial look, attributes, three failure messages in 3 languages, demo link, field-tied errors, double-submit guard, viewports, and axe", async ({
   page,
   baseURL,
 }) => {
-  await mockApi(page, baseURL!);
+  const api = await mockApi(page, baseURL!);
 
   // Landing has no link to /login
   await page.goto("/");
@@ -558,26 +577,15 @@ test("T25 login screen: new editorial look, attributes, trial text in 3 language
   await expect(page.locator("header.hd")).toBeVisible();
   await expect(page.locator("h1.h1")).toBeVisible();
 
-  // Fields have autocomplete, labels, and default regional role
+  // Two empty fields with autocomplete and labels: no role to pick, nothing filled in
   const email = page.getByLabel("Correu electrònic");
   const password = page.getByLabel("Contrasenya");
   await expect(email).toHaveAttribute("autocomplete", "username");
-  await expect(email).toHaveValue("regional@inibsa.local");
+  await expect(email).toHaveValue("");
   await expect(password).toHaveAttribute("autocomplete", "current-password");
-  await expect(password).toHaveValue("demo1234");
-  await expect(page.getByRole("radio", { name: /^Direcció regional/ })).toBeChecked();
-
-  // Trial notice in CA, ES, EN
-  const notices = [
-    ["#lang0", "Inici de sessió de prova. No es requereix autenticació real."],
-    ["#lang1", "Inicio de sesión de prueba. No se requiere autenticación real."],
-    ["#lang2", "Demo login. No real authentication is required."],
-  ] as const;
-  for (const [btn, text] of notices) {
-    await page.locator(btn).click();
-    await expect(page.locator("#main")).toContainText(text);
-  }
-  await page.locator("#lang0").click();
+  await expect(password).toHaveValue("");
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  await expect(page.locator("#main input")).toHaveCount(2);
 
   // Clean state axe across desktop and narrow viewports + no horizontal overflow
   for (const size of [
@@ -599,7 +607,7 @@ test("T25 login screen: new editorial look, attributes, trial text in 3 language
   ).toEqual([]);
 
   // Validation error has role="alert" and is tied to missing field via aria-describedby + aria-invalid
-  await password.fill("");
+  await email.fill(account("regional_manager").email);
   await page.locator('button[type="submit"]').click();
   const alert = page.getByRole("alert");
   await expect(alert).toHaveAttribute("id", "login-error");
@@ -609,41 +617,22 @@ test("T25 login screen: new editorial look, attributes, trial text in 3 language
   await expect(email).not.toHaveAttribute("aria-invalid", "true");
   expect((await new AxeBuilder({ page }).include("#main").analyze()).violations).toEqual([]);
 
-  await password.fill("demo1234");
+  await password.fill(PASSWORD);
   await email.fill("");
   await page.locator('button[type="submit"]').click();
   await expect(email).toHaveAttribute("aria-invalid", "true");
   await expect(email).toHaveAttribute("aria-describedby", "login-error");
   await expect(password).not.toHaveAttribute("aria-invalid", "true");
 
-  // Failed sign-in call shows alert error linked to fields
-  await email.fill("regional@inibsa.local");
+  // Second press while sign-in is on its way sends nothing
+  await email.fill(account("regional_manager").email);
   await page.evaluate(() => {
-    const origNow = Date.now;
-    Date.now = () => {
-      Date.now = origNow;
-      throw "server_down";
-    };
-  });
-  await page.locator('button[type="submit"]').click();
-  await expect(alert).toContainText("No s’ha pogut iniciar la sessió.");
-  await expect(email).toHaveAttribute("aria-describedby", "login-error");
-  await expect(password).toHaveAttribute("aria-describedby", "login-error");
-
-  // Second press while sign-in is on its way sends nothing (saveSession writes once)
-  await page.evaluate((key) => {
-    (window as unknown as { __writes: number }).__writes = 0;
-    const origSet = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (k: string, v: string) {
-      if (k === key) (window as unknown as { __writes: number }).__writes += 1;
-      return origSet.call(this, k, v);
-    };
     const form = document.querySelector("form")!;
     form.requestSubmit();
     form.requestSubmit();
-  }, SESSION_KEY);
+  });
   await expect(page).toHaveURL(/\/regional-dashboard$/);
-  expect(await page.evaluate(() => (window as unknown as { __writes: number }).__writes)).toBe(1);
+  expect(api.requests.filter((r) => r.path === "/auth/login")).toHaveLength(1);
 
   // Demo link opens /demo chooser
   await signOut(page);

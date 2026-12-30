@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 
 import { mockApi, type ApiMock } from "./api";
-import { SESSION_KEY } from "./flows";
+import { SESSION_KEY, sessionValue } from "./flows";
 
 export type DemoRole = "" | "delegate" | "regional";
 export type ApiMode = "ok" | "loading" | "empty" | "error";
@@ -210,6 +210,12 @@ export function parseSize(size: string): { width: number; height: number } {
   return { width, height };
 }
 
+const SIGNED_IN_BAR: Record<Lang, string> = {
+  ca: "Sessió iniciada",
+  es: "Sesión iniciada",
+  en: "Signed in",
+};
+
 export async function openState(
   page: Page,
   baseURL: string,
@@ -228,31 +234,28 @@ export async function openState(
   page.on("pageerror", (error) => pageErrors.push(error.message));
 
   await page.addInitScript(
-    ([language, role, useApi, isRegional, sessionKey]) => {
+    ([language, role, useApi, sessionKey, session]) => {
       localStorage.setItem("app_lang", language);
       if (role) sessionStorage.setItem("keepinibsa.demo", role);
       if (useApi) {
         sessionStorage.setItem("keepinibsa.preview", "1");
-        sessionStorage.setItem("keepinibsa.delegate", "2");
-        localStorage.setItem(
-          sessionKey,
-          JSON.stringify({
-            token: "mock-token",
-            user: {
-              id: isRegional ? "regional-001" : "delegate-001",
-              name: "Test User",
-              email: "prova@example.test",
-              role: isRegional ? "regional_manager" : "sales_delegate",
-            },
-          }),
-        );
+        localStorage.setItem(sessionKey, session);
       }
     },
-    [lang, state.role, Boolean(state.api), state.path.startsWith("/regional"), SESSION_KEY] as const,
+    [
+      lang,
+      state.role,
+      Boolean(state.api),
+      SESSION_KEY,
+      // delegate 2: the signed-in states show that delegate's two alerts
+      sessionValue(state.path.startsWith("/regional") ? "regional_manager" : "sales_delegate", 2),
+    ] as const,
   );
 
   await page.goto(state.path, { waitUntil: "load" });
   await page.evaluate(() => document.fonts.ready);
+  // no skeleton is also true of a wrong page: a signed-in state shows the signed-in bar
+  if (state.api) await expect(page.locator(".demo")).toContainText(SIGNED_IN_BAR[lang]);
 
   if (state.api === "error") {
     await page.locator("#main .sk").first().waitFor({ state: "detached", timeout: 6000 });

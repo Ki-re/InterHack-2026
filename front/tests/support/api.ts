@@ -1,8 +1,11 @@
 // Invented API data and the network rules of the browser tests. Nothing here is real.
 // Only `import type` from src: unit tests import these rows without a browser or Vite.
+import { randomUUID } from "node:crypto";
+
 import type { Page } from "@playwright/test";
 
 import type { Agent } from "@/api/agents";
+import type { AuthUser, UserRole } from "@/auth/auth-context";
 import type { SalesAlert } from "@/types/alerts";
 import type { Notification } from "@/types/notifications";
 import type {
@@ -17,6 +20,43 @@ export const agentRows: Agent[] = [
   { id: 2, name: "Delegat de prova 2", email: "delegat2@example.test", zone: "south", managerId: 11 },
   { id: 3, name: "Delegat de prova 3", email: "delegat3@example.test", zone: "east", managerId: 12 },
 ];
+
+/** The password of every account of the mock. */
+export const PASSWORD = `pw-${randomUUID()}`;
+
+export const managerRows = [
+  { id: 11, name: "Cap de zona de prova 11", email: "cap11@example.test" },
+  { id: 12, name: "Cap de zona de prova 12", email: "cap12@example.test" },
+];
+
+/** A bearer the mock knows: it names the role and, for a delegate, who. `tag` tells two apart. */
+export const bearer = (role: UserRole, agentId = 1, tag = "seeded") =>
+  role === "sales_delegate" ? `test.sales_delegate.${agentId}.${tag}` : `test.regional_manager.${tag}`;
+
+export function account(role: UserRole, agentId = 1): AuthUser {
+  const row = role === "sales_delegate" ? agentRows.find((a) => a.id === agentId)! : managerRows[0];
+  return { id: row.id, name: row.name, email: row.email, role };
+}
+
+/** Who a request comes from: null without a bearer of the mock. A manager has no agent id. */
+function caller(header: string | undefined): { agentId: number | null } | null {
+  const match = /^Bearer test\.(?:sales_delegate\.(\d+)|regional_manager)\./.exec(header ?? "");
+  return match ? { agentId: match[1] ? Number(match[1]) : null } : null;
+}
+
+function login(body: { email: string; password: string }) {
+  const email = body.email.toLowerCase();
+  const agent = agentRows.find((a) => a.email === email);
+  const manager = managerRows.find((m) => m.email === email);
+  if (body.password !== PASSWORD || !(agent || manager)) return null;
+  const role: UserRole = agent ? "sales_delegate" : "regional_manager";
+  const row = (agent ?? manager)!;
+  return {
+    access_token: bearer(role, agent?.id, "login"),
+    token_type: "bearer",
+    user: { id: row.id, name: row.name, email: row.email, role, agent_id: agent?.id ?? null },
+  };
+}
 
 // [predicted next purchase, last order]: 0, 12, 167 and 537 days before the reference date 2025-12-29.
 const late = {
@@ -358,14 +398,30 @@ export async function mockApi(page: Page, baseURL: string): Promise<ApiMock> {
       if (api.mode === "hang") return;
       if (api.mode === "error") return route.fulfill({ status: 500, json: { detail: "Error inventat" } });
 
+      if (request.method() === "POST" && path === "/auth/login") {
+        const session = login(request.postDataJSON());
+        return session
+          ? route.fulfill({ json: session })
+          : route.fulfill({ status: 401, json: { detail: "Invalid email or password." } });
+      }
+
+      // as the server: no sign-in, no data; a delegate only their own, and no regional figures
+      const who = caller(request.headers().authorization);
+      if (!who) return route.fulfill({ status: 401, json: { detail: "Could not validate credentials." } });
+      const asked = url.searchParams.get("agent_id");
+      const own = who.agentId;
+      if (own !== null && ((asked !== null && Number(asked) !== own) || path === "/regional-dashboard")) {
+        return route.fulfill({ status: 403, json: { detail: "Not allowed." } });
+      }
+
       const empty = api.mode === "empty";
-      const agentId = url.searchParams.get("agent_id");
+      const agentId = asked ?? (own === null ? null : String(own));
       const rows = <T>(byAgent: Record<number, T[]>): T[] =>
         empty ? [] : agentId === null ? Object.values(byAgent).flat() : (byAgent[Number(agentId)] ?? []);
 
       let body: unknown;
       if (request.method() === "GET") {
-        if (path === "/agents") body = agentRows;
+        if (path === "/agents") body = agentRows.filter((a) => own === null || a.id === own);
         if (path === "/notifications") body = rows(notificationRows);
         if (path === "/regional-dashboard") body = empty ? emptyRegional : regionalResponse;
         if (path === "/alerts") {

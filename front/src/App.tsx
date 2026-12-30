@@ -112,7 +112,7 @@ export function App() {
 /** The inner screens, for a demo or a stored session. A demo wins. */
 function SessionLayout() {
   const demo = useDemoRole();
-  const { isLoading, user } = useAuth();
+  const { isLoading, user, expired } = useAuth();
   const area = useLocation().pathname.startsWith("/regional") ? "regional" : "delegate";
 
   if (demo) {
@@ -128,7 +128,12 @@ function SessionLayout() {
   }
 
   if (!user) {
-    return <Navigate to="/demo" replace />;
+    return <Navigate to={expired ? "/login" : "/demo"} replace />;
+  }
+
+  // the server gives the regional figures to managers only
+  if (area === "regional" && user.role !== "regional_manager") {
+    return <Navigate to="/dashboard" replace />;
   }
 
   return (

@@ -2,44 +2,46 @@
 // When a screen changes, only this file changes.
 import type { Locator, Page } from "@playwright/test";
 
+import { PASSWORD, account, bearer } from "./api";
+
 export type Role = "sales_delegate" | "regional_manager";
 
 export const SESSION_KEY = "inibsa.salesDelegateSession";
 
+/** A stored session as the app writes it, with a bearer that the mock knows. */
+export const sessionValue = (role: Role, agentId = 1, token = bearer(role, agentId)) =>
+  JSON.stringify({ token, user: account(role, agentId) });
+
 /** Puts a stored session in place before the first document of the tab, and never again. */
-export async function seedSession(page: Page, role: Role) {
-  const user = {
-    id: role === "regional_manager" ? "regional-001" : "delegate-001",
-    name: role === "regional_manager" ? "Regional Manager" : "Delegado de Ventas",
-    email: "prova@example.test",
-    role,
-  };
+export async function seedSession(page: Page, role: Role, agentId = 1) {
   await page.addInitScript(
-    ([key, value]) => {
-      if (sessionStorage.getItem("test.seeded")) return;
-      sessionStorage.setItem("test.seeded", "1");
+    ([key, value, mark]) => {
+      // one mark per seed: a later seed of the same tab still takes effect, after the earlier ones
+      if (sessionStorage.getItem(mark)) return;
+      sessionStorage.setItem(mark, "1");
       localStorage.setItem(key, value);
     },
-    [SESSION_KEY, JSON.stringify({ token: "mock-token-1", user })] as const,
+    [SESSION_KEY, sessionValue(role, agentId), `test.seeded.${role}.${agentId}`] as const,
   );
 }
 
-const roleName: Record<Role, RegExp> = {
-  sales_delegate: /^Delegat de vendes/,
-  regional_manager: /^Direcció regional/,
-};
+export const submitLogin = (page: Page) => page.getByRole("button", { name: /Entrar al/ }).click();
 
-const submitLogin = (page: Page) => page.getByRole("button", { name: /Entrar al/ }).click();
+/** Fills the sign-in form of the screen on show and sends it. */
+export async function fillLogin(page: Page, email: string, password = PASSWORD) {
+  await page.locator("#login-email").fill(email);
+  await page.locator("#login-password").fill(password);
+  await page.locator('button[type="submit"]').click();
+}
 
-export async function signIn(page: Page, role: Role) {
+export async function signIn(page: Page, role: Role, agentId = 1) {
   await page.goto("/login");
-  await page.getByRole("radio", { name: roleName[role] }).click();
-  await submitLogin(page);
+  await fillLogin(page, account(role, agentId).email);
 }
 
 export async function signInWithEmptyPassword(page: Page) {
   await page.goto("/login");
-  await page.getByLabel(/Contrasenya/).fill("");
+  await page.getByLabel(/Correu/).fill("delegat1@example.test");
   await submitLogin(page);
 }
 

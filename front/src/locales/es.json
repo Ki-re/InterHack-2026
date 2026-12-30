@@ -19,20 +19,20 @@
     "title": "Panel de Alertas de Ventas",
     "description": "Acceso para Delegado de Ventas. Revisa señales de fuga, propensión de compra y recomendaciones operativas en una vista preparada para integración backend.",
     "role": "Delegado de Ventas",
-    "mock_login": "Inicio de sesión de prueba. No se requiere autenticación real.",
     "email": "Correo electrónico",
     "password": "Contraseña",
     "entering": "Entrando...",
     "submit": "Entrar al panel",
     "error_required": "Introduce correo y contraseña para iniciar sesión.",
-    "error_failed": "No se pudo iniciar sesión.",
+    "error_credentials": "Correo o contraseña incorrectos.",
+    "error_busy": "Demasiados intentos. Espera un minuto y vuelve a intentarlo.",
+    "error_unreachable": "El servidor no responde. Vuelve a intentarlo en un momento.",
     "signals": {
       "churn": "Riesgo fuga",
       "buy": "Compra",
       "clients": "Clientes"
     },
     "role_selector": {
-      "label": "Perfil de acceso",
       "regional": "Dirección regional",
       "regional_desc": "Vista agregada por zona, mánagers y agentes.",
       "delegate": "Delegado de ventas",
@@ -666,8 +666,8 @@
       "needles": "de agujas"
     },
     "real": {
-      "bar": "Sesión de prueba: las acciones cambian la pantalla, pero no se guardan",
-      "bar_short": "Sesión de prueba: no se guarda nada",
+      "bar": "Sesión iniciada: las acciones cambian la pantalla, pero no se guardan",
+      "bar_short": "Sesión iniciada: no se guarda nada",
       "reference": "Datos hasta el {{date}}",
       "say_late": "El modelo esperaba un pedido el *{{expected}}*. El último es del *{{lastDate}}*.",
       "say_due": "El modelo espera el próximo pedido el *{{expected}}*. El último es del *{{lastDate}}*.",

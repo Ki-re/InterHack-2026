@@ -2,7 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { blockOutside, mockApi } from "./support/api";
-import { seedSession } from "./support/flows";
+import { SESSION_KEY, seedSession, sessionValue } from "./support/flows";
 import { enterDemo as enter } from "./support/session";
 
 const bar = (page: Page) => page.locator(".demo");
@@ -17,24 +17,24 @@ const TEXTS = {
   ca: {
     demo: "Mode demo: dades de mostra, no es crida cap servei extern",
     demoExit: "Sortir de la demo",
-    real: "Sessió de prova: les accions canvien la pantalla, però no es desen",
-    realShort: "Sessió de prova: res no es desa",
+    real: "Sessió iniciada: les accions canvien la pantalla, però no es desen",
+    realShort: "Sessió iniciada: res no es desa",
     exit: "Sortir",
     bell: "Notificacions, 3 sense llegir",
   },
   es: {
     demo: "Modo demo: datos de muestra, no se llama a ningún servicio externo",
     demoExit: "Salir de la demo",
-    real: "Sesión de prueba: las acciones cambian la pantalla, pero no se guardan",
-    realShort: "Sesión de prueba: no se guarda nada",
+    real: "Sesión iniciada: las acciones cambian la pantalla, pero no se guardan",
+    realShort: "Sesión iniciada: no se guarda nada",
     exit: "Salir",
     bell: "Notificaciones, 3 sin leer",
   },
   en: {
     demo: "Demo mode: sample data, no external services are called",
     demoExit: "Exit demo",
-    real: "Trial session: actions change the screen but are not saved",
-    realShort: "Trial session: nothing is saved",
+    real: "Signed in: actions change the screen but are not saved",
+    realShort: "Signed in: nothing is saved",
     exit: "Exit",
     bell: "Notifications, 3 unread",
   },
@@ -186,10 +186,10 @@ test("the whole bottom bar is on a 360x740 screen, in three languages", async ({
 
 /** A stored session put in place after the page has loaded. */
 function seedSessionNow(page: Page) {
-  return page.evaluate(() => {
-    const user = { id: "delegate-001", name: "x", email: "prova@example.test", role: "sales_delegate" };
-    localStorage.setItem("inibsa.salesDelegateSession", JSON.stringify({ token: "mock-token-1", user }));
-  });
+  return page.evaluate(
+    ([key, value]) => localStorage.setItem(key, value),
+    [SESSION_KEY, sessionValue("sales_delegate")] as const,
+  );
 }
 
 test("the toast of a recovered alert closes after 7 seconds, waits for pointer and focus, and undoes", async ({ page }) => {

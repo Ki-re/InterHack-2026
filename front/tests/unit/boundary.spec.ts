@@ -27,6 +27,7 @@ const ALLOWED_PACKAGES = new Set([
 const SIGNED_IN_EXCEPTIONS = [
   "api/agents.ts",
   "api/alerts.ts",
+  "api/auth.ts",
   "api/client.ts",
   "api/regional-dashboard.ts",
   "hooks/useAgents.ts",
