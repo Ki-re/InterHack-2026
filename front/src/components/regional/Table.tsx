@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 
 import { MoreMetrics } from "@/components/alerts/MoreMetrics";
 import { useTranslation } from "@/contexts/LanguageContext";
@@ -46,7 +46,13 @@ export function RegionalTable() {
     setOpenClient,
     setAllClients,
     setMoreOpen,
+    consumeClientFocus,
   } = useRegional();
+
+  useEffect(() => {
+    const id = consumeClientFocus();
+    if (id) document.getElementById(id)?.focus();
+  }, [consumeClientFocus, openClient]);
 
   const { region, manager, community, delegate } = level;
   const levelAlerts = useMemo(() => alertsOf(level, org, alerts), [level, org, alerts]);

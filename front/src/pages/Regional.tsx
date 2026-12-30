@@ -2,43 +2,23 @@ import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { Outlet, useLocation, useOutletContext } from "react-router-dom";
 
 import { Panel } from "@/components/regional/Panel";
-import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
-import { useTranslation } from "@/contexts/LanguageContext";
+import {
+  RegionalError,
+  RegionalLoading,
+  type ClinicReturn,
+  type CompareBy,
+  type MetricKey,
+  type RegionalContext,
+  type RiskSortKey,
+  type SortKey,
+} from "@/components/regional/RegionalState";
 import { parseLevel, writeLevel } from "@/domain/levels";
 import type { Speaker } from "@/domain/sentences";
-import type { Level, Zone } from "@/domain/types";
+import type { Alert, Level, Zone } from "@/domain/types";
 import { useGo } from "@/lib/navigate";
 import { useWorkspace } from "@/workspace/WorkspaceContext";
 
-export type MetricKey = "score" | "pend" | "over" | "churn";
-export type SortKey = "name" | MetricKey;
-export type CompareBy = "reg" | "man" | "cc" | "ag";
-
-export type RegionalContext = {
-  level: Level;
-  metric: MetricKey;
-  sortKey: SortKey;
-  sortRev: boolean;
-  focus: boolean;
-  byCommunity: boolean;
-  by: CompareBy;
-  allClients: boolean;
-  moreOpen: boolean;
-  openClient: string | null;
-  hovered: readonly string[] | null;
-  listRef: React.RefObject<HTMLDivElement | null>;
-  selectLevel: (next: Level) => void;
-  selectMetric: (metric: MetricKey) => void;
-  sortBy: (key: SortKey) => void;
-  setFocus: (focus: boolean) => void;
-  setByCommunity: (byCommunity: boolean) => void;
-  setBy: (by: CompareBy) => void;
-  setAllClients: (allClients: boolean) => void;
-  setMoreOpen: (open: boolean) => void;
-  setOpenClient: (id: string | null) => void;
-  setHovered: (communities: readonly string[] | null) => void;
-};
+export type { CompareBy, MetricKey, RegionalContext, RiskSortKey, SortKey };
 
 export function useRegional(): RegionalContext {
   return useOutletContext<RegionalContext>();
@@ -53,7 +33,6 @@ export function regionalRegionName(region: Zone, t: Speaker["t"]): string {
 /** Shared regional layout: owns level query, metric/sort state, focus/scroll on level change (D590-653). */
 export function Regional() {
   const { pathname, search } = useLocation();
-  const { t } = useTranslation();
   const { state, retry, org, alerts } = useWorkspace();
   const go = useGo();
   const isMapView = pathname === "/regional-dashboard";
@@ -67,10 +46,13 @@ export function Regional() {
   const [metric, setMetric] = useState<MetricKey>("score");
   const [sortKey, setSortKey] = useState<SortKey>("score");
   const [sortRev, setSortRev] = useState(false);
+  const [riskSort, setRiskSort] = useState<RiskSortKey>("late");
+  const [riskRev, setRiskRev] = useState(false);
   const [focus, setFocus] = useState(false);
   const [byCommunity, setByCommunity] = useState(false);
   const [by, setBy] = useState<CompareBy>("reg");
   const [allClients, setAllClients] = useState(false);
+  const [allRisk, setAllRisk] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [openClient, setOpenClient] = useState<string | null>(null);
   const [hovered, setHovered] = useState<readonly string[] | null>(null);
@@ -78,6 +60,8 @@ export function Regional() {
   const listRef = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef(false);
   const lastLevel = useRef(levelKey);
+  const pendingClientFocus = useRef<string | null>(null);
+  const clinicReturn = useRef<ClinicReturn | null>(null);
 
   useEffect(() => {
     setHovered(null);
@@ -98,6 +82,7 @@ export function Regional() {
 
   const selectLevel = useCallback(
     (next: Level) => {
+      clinicReturn.current = null;
       const nextKey = writeLevel(next);
       if (nextKey === levelKey) return;
       if (next.region && !next.manager && !next.community && next.region !== level.region) {
@@ -112,6 +97,62 @@ export function Regional() {
     },
     [go, level.delegate, level.region, levelKey, pathname],
   );
+
+  const setClinicsRegion = useCallback(
+    (region?: Zone) => {
+      clinicReturn.current = null;
+      setAllRisk(false);
+      const nextKey = writeLevel(region ? { region } : {});
+      if (nextKey !== levelKey) go(`${pathname}${nextKey ? `?${nextKey}` : ""}`, { replace: true });
+    },
+    [go, levelKey, pathname],
+  );
+
+  const restoreClinicsLevel = useCallback(
+    (searchKey: string) => go(`${pathname}${searchKey ? `?${searchKey}` : ""}`, { replace: true }),
+    [go, pathname],
+  );
+
+  const sortRisk = useCallback(
+    (key: RiskSortKey) => {
+      setRiskRev((prev) => (riskSort === key ? !prev : false));
+      setRiskSort(key);
+    },
+    [riskSort],
+  );
+
+  const openClinic = useCallback(
+    (alert: Alert) => {
+      const del = org.delegates.find((d) => d.id === alert.delegateId);
+      const mgr = org.managers.find((m) => m.id === del?.managerId);
+      const next: Level = mgr
+        ? { region: mgr.zone, manager: mgr.id, delegate: alert.delegateId }
+        : { delegate: alert.delegateId };
+      const targetSearch = writeLevel(next);
+      clinicReturn.current = { backSearch: levelKey, targetSearch, focusId: `k-${alert.id}` };
+      pendingClientFocus.current = `cl-${alert.clinicId}`;
+      setAllClients(false);
+      setOpenClient(alert.clinicId);
+      go(`/regional-dashboard/table${targetSearch ? `?${targetSearch}` : ""}`);
+    },
+    [go, levelKey, org],
+  );
+
+  const consumeClientFocus = useCallback(() => {
+    const id = pendingClientFocus.current;
+    pendingClientFocus.current = null;
+    return id;
+  }, []);
+
+  const consumeClinicReturn = useCallback((searchKey: string) => {
+    const saved = clinicReturn.current;
+    if (!saved) return null;
+    if (saved.targetSearch === searchKey && saved.backSearch !== searchKey) {
+      return { action: "restore" as const, backSearch: saved.backSearch };
+    }
+    clinicReturn.current = null;
+    return saved.backSearch === searchKey ? { action: "focus" as const, focusId: saved.focusId } : null;
+  }, []);
 
   const selectMetric = useCallback((next: MetricKey) => {
     setMetric(next);
@@ -129,47 +170,11 @@ export function Regional() {
   );
 
   if (state === "error") {
-    return (
-      <div className="state" role="status">
-        <h1 className="h1">{t("regional_dashboard.error")}</h1>
-        <p style={{ marginTop: 10 }}>{t("ui.state.check_connection")}</p>
-        <Button type="button" onClick={retry}>
-          <Icon name="retry" />
-          {t("regional_dashboard.actions.retry")}
-        </Button>
-      </div>
-    );
+    return <RegionalError onRetry={retry} />;
   }
 
   if (state === "loading") {
-    if (!isMapView) {
-      return (
-        <section className="tv">
-          <p role="status">{t("regional_dashboard.loading")}</p>
-          {[0, 1, 2, 3, 4, 5].map((i) => (
-            <i key={i} className="sk" style={{ height: 26, marginTop: 26 }} aria-hidden="true" />
-          ))}
-        </section>
-      );
-    }
-    return (
-      <>
-        <div className="mapw" />
-        <div className="pn">
-          <div>
-            <p role="status">{t("regional_dashboard.loading")}</p>
-            {[60, 100, 100, 100, 100].map((width, i) => (
-              <i
-                key={i}
-                className="sk"
-                style={{ width: `${width}%`, height: 26, marginTop: 26 }}
-                aria-hidden="true"
-              />
-            ))}
-          </div>
-        </div>
-      </>
-    );
+    return <RegionalLoading isMapView={isMapView} />;
   }
 
   const context: RegionalContext = {
@@ -177,23 +182,33 @@ export function Regional() {
     metric,
     sortKey,
     sortRev,
+    riskSort,
+    riskRev,
     focus,
     byCommunity,
     by,
     allClients,
+    allRisk,
     moreOpen,
     openClient,
     hovered,
     listRef,
     selectLevel,
+    setClinicsRegion,
+    restoreClinicsLevel,
     selectMetric,
     sortBy,
+    sortRisk,
     setFocus,
     setByCommunity,
     setBy,
     setAllClients,
+    setAllRisk,
     setMoreOpen,
     setOpenClient,
+    openClinic,
+    consumeClientFocus,
+    consumeClinicReturn,
     setHovered,
   };
 
@@ -214,16 +229,5 @@ export function RegionalMapView() {
         <Panel />
       </section>
     </>
-  );
-}
-
-export function RegionalPlaceholder({ titleKey }: { titleKey: string }) {
-  const { t } = useTranslation();
-  return (
-    <section className="tv" id="pn">
-      <h1 className="h1" id="ph" tabIndex={-1}>
-        {t(titleKey)}
-      </h1>
-    </section>
   );
 }

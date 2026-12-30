@@ -11,6 +11,55 @@ const STATUS_ICON: Record<Kpis["status"], IconName> = {
   critical: "crit",
 };
 
+/** Breadcrumb navigation for deep regional views and level headers (D599-601). */
+export function Breadcrumb() {
+  const { t } = useTranslation();
+  const { org } = useWorkspace();
+  const { level, selectLevel } = useRegional();
+  const { region, manager, community, delegate } = level;
+
+  if (!region) return null;
+  const managerName = manager ? org.managers.find((m) => m.id === manager)?.name ?? "" : "";
+  const communityName = community ? t(`ccaa.${community}`) : "";
+  const regionShort = t(`regional_dashboard.regions.${region}`);
+  const midLabel = manager ? managerName : communityName;
+  const midLevel: Level | null = manager
+    ? { region, manager }
+    : community
+      ? { region, community }
+      : null;
+
+  return (
+    <nav className="cr" aria-label={t("ui.reg.level")}>
+      <button type="button" id="up0" onClick={() => selectLevel({})}>
+        {t("ui.reg.spain")}
+      </button>
+      <Icon name="chev" />
+      {!midLabel ? (
+        <span>{regionShort}</span>
+      ) : (
+        <>
+          <button type="button" id="up1" onClick={() => selectLevel({ region })}>
+            {regionShort}
+          </button>
+          <Icon name="chev" />
+          {delegate && midLevel ? (
+            <>
+              <button type="button" id="up2" onClick={() => selectLevel(midLevel)}>
+                {midLabel}
+              </button>
+              <Icon name="chev" />
+              <span>{t("ui.reg.clients")}</span>
+            </>
+          ) : (
+            <span>{midLabel}</span>
+          )}
+        </>
+      )}
+    </nav>
+  );
+}
+
 /** Breadcrumb navigation, level heading, and status indicator for the regional views (D599-601, D648). */
 export function LevelHead({
   kpis,
@@ -23,7 +72,7 @@ export function LevelHead({
 }) {
   const { t } = useTranslation();
   const { org } = useWorkspace();
-  const { level, selectLevel } = useRegional();
+  const { level } = useRegional();
   const { region, manager, community, delegate } = level;
 
   const managerName = manager ? org.managers.find((m) => m.id === manager)?.name ?? "" : "";
@@ -40,47 +89,9 @@ export function LevelHead({
           ? regionalRegionName(region, t)
           : t("regional_dashboard.all_regions");
 
-  const regionShort = region ? t(`regional_dashboard.regions.${region}`) : "";
-  const midLabel = manager ? managerName : communityName;
-  const midLevel: Level | null = region
-    ? manager
-      ? { region, manager }
-      : community
-        ? { region, community }
-        : null
-    : null;
-
   return (
     <>
-      {region && (
-        <nav className="cr" aria-label={t("ui.reg.level")}>
-          <button type="button" id="up0" onClick={() => selectLevel({})}>
-            {t("ui.reg.spain")}
-          </button>
-          <Icon name="chev" />
-          {!midLabel ? (
-            <span>{regionShort}</span>
-          ) : (
-            <>
-              <button type="button" id="up1" onClick={() => selectLevel({ region })}>
-                {regionShort}
-              </button>
-              <Icon name="chev" />
-              {delegate && midLevel ? (
-                <>
-                  <button type="button" id="up2" onClick={() => selectLevel(midLevel)}>
-                    {midLabel}
-                  </button>
-                  <Icon name="chev" />
-                  <span>{t("ui.reg.clients")}</span>
-                </>
-              ) : (
-                <span>{midLabel}</span>
-              )}
-            </>
-          )}
-        </nav>
-      )}
+      <Breadcrumb />
       <div className="hh">
         <h1 id="ph" className={headingClass} tabIndex={-1}>
           {heading}

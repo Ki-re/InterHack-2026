@@ -1,17 +1,25 @@
-import { Icon } from "@/components/ui/icon";
-import type { SortKey } from "@/pages/Regional";
+import type { ReactNode } from "react";
 
-type SortHeaderProps = {
-  colKey: SortKey;
-  label: string;
+import { Icon } from "@/components/ui/icon";
+
+type SortHeaderProps<K extends string> = {
+  colKey: K;
+  label: ReactNode;
   active: boolean;
   asc: boolean;
   className?: string;
-  onSort: (key: SortKey) => void;
+  onSort: (key: K) => void;
 };
 
 /** Sortable `<th scope="col">` button; sets `aria-sort` only on the active column (D606). */
-export function SortHeader({ colKey, label, active, asc, className, onSort }: SortHeaderProps) {
+export function SortHeader<K extends string>({
+  colKey,
+  label,
+  active,
+  asc,
+  className,
+  onSort,
+}: SortHeaderProps<K>) {
   return (
     <th
       scope="col"
