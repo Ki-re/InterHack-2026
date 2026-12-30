@@ -38,21 +38,69 @@ export function endEntrance() {
 }
 
 let index = 0;
+let currentPath = typeof window !== "undefined" ? window.location.pathname : "/";
+let historyWatched = false;
 
 /** Stage calls this after each navigation, so that the next `popstate` knows which way it went. */
 export function rememberEntry() {
   index = window.history.state?.idx ?? 0;
+  currentPath = window.location.pathname;
+}
+
+function guardViewTransitionErrors() {
+  const doc = document as Document & { startViewTransition?: (cb: () => unknown) => ViewTransition };
+  const orig = doc.startViewTransition;
+  if (typeof orig !== "function") return;
+  const noop = () => {};
+  let vtSeq = 0;
+  doc.startViewTransition = function safeViewTransition(callback: () => unknown) {
+    const seq = ++vtSeq;
+    const vt = orig.call(document, callback);
+    const finished = vt.finished
+      .finally(() => {
+        if (seq === vtSeq) document.documentElement.classList.remove("mor");
+      })
+      .catch(noop);
+    const ready = vt.ready.catch(noop);
+    const updateCallbackDone = vt.updateCallbackDone.catch(noop);
+    return {
+      finished,
+      ready,
+      updateCallbackDone,
+      skipTransition: () => vt.skipTransition(),
+      get types() {
+        return vt.types;
+      },
+    } as ViewTransition;
+  };
 }
 
 /** Call before the router is created: this listener has to run before the router's own. */
 export function watchHistory() {
+  if (historyWatched) return;
+  historyWatched = true;
   // Back and Forward open a screen at its top too: without this, Chrome puts the window back after Stage has scrolled.
   window.history.scrollRestoration = "manual";
+  guardViewTransitionErrors();
+  for (const method of ["pushState", "replaceState"] as const) {
+    const orig = window.history[method];
+    window.history[method] = function (...args: Parameters<History["pushState"]>) {
+      orig.apply(window.history, args);
+      rememberEntry();
+    };
+  }
   rememberEntry();
   window.addEventListener("popstate", () => {
     const before = index;
+    const from = currentPath;
     rememberEntry();
-    document.documentElement.dataset.dir = index < before ? "back" : "fwd";
+    const to = currentPath;
+    const root = document.documentElement;
+    const motion = root.classList.contains("motion");
+    const bothRegional =
+      from !== to && from.startsWith("/regional-dashboard") && to.startsWith("/regional-dashboard");
+    root.dataset.dir = bothRegional ? "same" : index < before ? "back" : "fwd";
+    root.classList.toggle("mor", motion && morphs(from, to));
   });
 }
 

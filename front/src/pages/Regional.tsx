@@ -30,6 +30,12 @@ export function regionalRegionName(region: Zone, t: Speaker["t"]): string {
   return `${t("regional_dashboard.region_prefix").trim()} ${short}`;
 }
 
+function levelDepth(level: Level): number {
+  if (level.delegate) return 3;
+  if (level.manager || level.community) return 2;
+  return level.region ? 1 : 0;
+}
+
 /** Shared regional layout: owns level query, metric/sort state, focus/scroll on level change (D590-653). */
 export function Regional() {
   const { pathname, search } = useLocation();
@@ -60,6 +66,9 @@ export function Regional() {
   const listRef = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef(false);
   const lastLevel = useRef(levelKey);
+  const prevDepth = useRef(levelDepth(level));
+  const prevPath = useRef(pathname);
+  const wasReady = useRef(state === "ready");
   const pendingClientFocus = useRef<string | null>(null);
   const clinicReturn = useRef<ClinicReturn | null>(null);
 
@@ -68,17 +77,45 @@ export function Regional() {
   }, [levelKey, pathname]);
 
   useLayoutEffect(() => {
-    if (!pendingFocus.current && lastLevel.current === levelKey) return;
+    const readyNow = state === "ready";
+    const wasReadyBefore = wasReady.current;
+    wasReady.current = readyNow;
+
+    const levelChanged = lastLevel.current !== levelKey;
+    const sameView = prevPath.current === pathname;
+    const nextDepth = levelDepth(level);
+    const slideDir = nextDepth < prevDepth.current ? -1 : 1;
+    prevDepth.current = nextDepth;
+    prevPath.current = pathname;
+
+    if (!pendingFocus.current && !levelChanged) return;
     const shouldFocus = pendingFocus.current;
     pendingFocus.current = false;
     lastLevel.current = levelKey;
+
+    if (
+      wasReadyBefore &&
+      readyNow &&
+      levelChanged &&
+      sameView &&
+      document.documentElement.classList.contains("motion")
+    ) {
+      const head = document.querySelector<HTMLElement>("#pn .hh");
+      for (const el of [head, listRef.current]) {
+        el?.animate([{ transform: `translateX(${slideDir * 28}px)` }, { transform: "none" }], {
+          duration: 360,
+          easing: "cubic-bezier(.23,1,.32,1)",
+        });
+      }
+    }
+
     if (!shouldFocus) return;
 
     const main = document.getElementById("main");
     if (main) main.scrollTop = 0;
     if (listRef.current) listRef.current.scrollTop = 0;
     document.getElementById("ph")?.focus({ preventScroll: true });
-  }, [levelKey]);
+  }, [level, levelKey, pathname, state]);
 
   const selectLevel = useCallback(
     (next: Level) => {
