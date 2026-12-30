@@ -56,6 +56,9 @@ function guardViewTransitionErrors() {
   doc.startViewTransition = function safeViewTransition(callback: () => unknown) {
     const seq = ++vtSeq;
     const vt = orig.call(document, callback);
+    // React Router attaches vt.finished.finally(...) without a .catch() handler (and never observes
+    // vt.ready or vt.updateCallbackDone), leaving skipped-transition AbortError rejections unhandled
+    // when a second navigation interrupts an active transition or runs while hidden.
     const finished = vt.finished
       .finally(() => {
         if (seq === vtSeq) document.documentElement.classList.remove("mor");
@@ -82,13 +85,6 @@ export function watchHistory() {
   // Back and Forward open a screen at its top too: without this, Chrome puts the window back after Stage has scrolled.
   window.history.scrollRestoration = "manual";
   guardViewTransitionErrors();
-  for (const method of ["pushState", "replaceState"] as const) {
-    const orig = window.history[method];
-    window.history[method] = function (...args: Parameters<History["pushState"]>) {
-      orig.apply(window.history, args);
-      rememberEntry();
-    };
-  }
   rememberEntry();
   window.addEventListener("popstate", () => {
     const before = index;

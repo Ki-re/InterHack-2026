@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 
 import { useTranslation } from "@/contexts/LanguageContext";
-import { entrance, rememberEntry } from "@/lib/navigate";
+import { entrance } from "@/lib/navigate";
 
 /** The key under `ui.title` for a path. */
 function titleKey(path: string) {
@@ -24,7 +24,6 @@ export function Stage() {
   });
 
   useLayoutEffect(() => {
-    rememberEntry();
     const from = previous.current;
     const enter = entrance(from, location.pathname);
     previous.current = location.pathname;

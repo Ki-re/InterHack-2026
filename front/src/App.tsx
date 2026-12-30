@@ -20,7 +20,7 @@ import { LanguageProvider, useTranslation } from "@/contexts/LanguageContext";
 import { DemoWorkspace } from "@/demo/DemoWorkspace";
 import { useDemoRole } from "@/demo/session";
 import { parseLevel, writeLevel } from "@/domain/levels";
-import { watchHistory } from "@/lib/navigate";
+import { rememberEntry, watchHistory } from "@/lib/navigate";
 import { AlertDetail } from "@/pages/AlertDetail";
 import { AlertList, type ListMemory } from "@/pages/AlertList";
 import { Assistant } from "@/pages/Assistant";
@@ -70,6 +70,8 @@ const router = createBrowserRouter(
     </Route>,
   ),
 );
+
+router.subscribe(() => rememberEntry());
 
 export function App() {
   return <RouterProvider router={router} />;
