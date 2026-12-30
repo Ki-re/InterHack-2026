@@ -11,6 +11,7 @@ import argparse
 import asyncio
 import getpass
 import sys
+import warnings
 
 from pydantic import ValidationError
 
@@ -37,8 +38,15 @@ async def create_account(email: str) -> str:
             if input("The account exists. Replace its password? [y/N] ").strip().lower() != "y":
                 raise SystemExit("Nothing changed.")
 
-        password = getpass.getpass("Password: ")
-        if getpass.getpass("Password again: ") != password:
+        # getpass warns before it falls back to a prompt that shows what is typed.
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            try:
+                password = getpass.getpass("Password: ")
+                again = getpass.getpass("Password again: ")
+            except getpass.GetPassWarning:
+                raise SystemExit("The password cannot be hidden here. Nothing changed.") from None
+        if again != password:
             raise SystemExit("The passwords differ. Nothing changed.")
         try:
             AuthCredentials(email=email, password=password)

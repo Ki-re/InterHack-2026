@@ -5,6 +5,7 @@ import os
 import secrets
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -101,6 +102,21 @@ def test_a_hash_with_another_count_waits_for_the_script(run, run_db, db_client, 
 
     run(STAFF, password, password)
     assert sign_in(password).status_code == 200
+
+
+def test_no_password_is_read_where_it_would_show(run, run_db, monkeypatch):
+    first, second = secrets.token_urlsafe(12), secrets.token_urlsafe(12)
+    run(STAFF, first, first)
+    before = stored(run_db).hashed_password
+
+    def shows_what_is_typed(prompt):
+        warnings.warn("echo", create_account.getpass.GetPassWarning, stacklevel=2)
+        return second
+
+    monkeypatch.setattr(create_account.getpass, "getpass", shows_what_is_typed)
+    with pytest.raises(SystemExit, match="cannot be hidden"):
+        create_account.main([STAFF])
+    assert stored(run_db).hashed_password == before
 
 
 def test_needs_a_terminal(tmp_path):
