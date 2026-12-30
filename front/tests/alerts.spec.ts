@@ -2,7 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { agentRows, alertRows, blockOutside, mockApi } from "./support/api";
-import { seedSession } from "./support/flows";
+import { seedSession, type Role } from "./support/flows";
 import { enterDemo } from "./support/session";
 
 const rows = (page: Page) => page.locator(".row");
@@ -335,12 +335,17 @@ test("a new delegate has no portfolio: the empty state, and the way to the first
   await expect(counts(page)).toHaveText(["4", "6", "13", "1"]);
 });
 
-test("a signed-in delegate chooses among the delegates of the API only", async ({ page, baseURL }) => {
-  await mockApi(page, baseURL!);
-  await seedSession(page, "sales_delegate");
-  await page.goto("/dashboard");
-  await expect(page.locator("#del option")).toHaveText(agentRows.map((agent) => agent.name));
-});
+for (const [role, names] of [
+  ["regional_manager", agentRows.map((agent) => agent.name)],
+  ["sales_delegate", [agentRows[0].name]],
+] as const) {
+  test(`a signed-in ${role} chooses among the delegates the API gives`, async ({ page, baseURL }) => {
+    await mockApi(page, baseURL!);
+    await seedSession(page, role);
+    await page.goto("/dashboard");
+    await expect(page.locator("#del option")).toHaveText([...names]);
+  });
+}
 
 test("with motion the popover moves both ways, and no row rises after a filter or a delegate", async ({ page }) => {
   await page.addInitScript(() => {
@@ -426,8 +431,8 @@ test("no row rises after the empty state's button", async ({ page }) => {
   expect(await page.evaluate(() => (window as unknown as { __emptyRises: number }).__emptyRises)).toBe(0);
 });
 
-async function openPreview(page: Page) {
-  await seedSession(page, "sales_delegate");
+async function openPreview(page: Page, role: Role = "sales_delegate") {
+  await seedSession(page, role);
   await page.goto("/dashboard");
 }
 
@@ -545,12 +550,12 @@ test("signed-in refresh that fails leaves all 82 rows on screen", async ({ page,
   await expect(page.locator(".state")).toHaveCount(0);
 });
 
-test("signed-in delegate with no alerts shows empty state with no old rows and button to another delegate", async ({
+test("signed-in, a delegate without alerts shows empty state with no old rows and button to another delegate", async ({
   page,
   baseURL,
 }) => {
   await mockApi(page, baseURL!);
-  await openPreview(page);
+  await openPreview(page, "regional_manager"); // only a manager has several delegates
   await expect(counts(page)).toHaveText(["26", "54", "1", "1"]);
 
   await page.locator("#flt").click();
@@ -575,7 +580,7 @@ test("signed-in error on one delegate offers button to another delegate beside R
     (url) => url.pathname === "/api/alerts" && url.searchParams.get("agent_id") === "2",
     (route) => route.fulfill({ status: 500, json: { detail: "fail" } }),
   );
-  await openPreview(page);
+  await openPreview(page, "regional_manager"); // only a manager has several delegates
   await expect(counts(page)).toHaveText(["26", "54", "1", "1"]);
 
   await page.locator("#flt").click();
@@ -609,7 +614,7 @@ test("focus moves cleanly when Filter select, row Recover, or Toast Undo unmount
       await route.fallback();
     },
   );
-  await openPreview(page);
+  await openPreview(page, "regional_manager"); // only a manager has several delegates
   await expect(counts(page)).toHaveText(["26", "54", "1", "1"]);
 
   // Switching to an unloaded delegate unmounts Filters -> #main gets focus

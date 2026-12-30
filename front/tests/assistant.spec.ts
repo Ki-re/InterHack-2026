@@ -833,7 +833,7 @@ test("signed-in changing delegate shows ListSkeleton rather than empty state bef
       });
     },
   );
-  await seedSession(page, "sales_delegate");
+  await seedSession(page, "regional_manager"); // only a manager has several delegates
   await page.addInitScript(() => {
     localStorage.setItem("app_lang", "ca");
   });
