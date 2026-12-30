@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 
-import { formatDay } from "@/domain/dates";
+import { daysBetween, formatDay } from "@/domain/dates";
 import { isLate, lateness, text, type Speaker } from "@/domain/sentences";
 import type { Alert } from "@/domain/types";
 import { cn } from "@/lib/utils";
@@ -70,7 +70,7 @@ export function DelayLine({ segments, points, className, ariaLabel, wide = 0 }: 
 export function lateLine(
   alert: Alert,
   speaker: Speaker,
-  options?: { prev?: number; className?: string },
+  options?: { prev?: number; className?: string; referenceDate?: Date },
 ): DelayLineProps | null {
   const { lastOrder, expected, cadence, orders } = alert;
   if (lastOrder === null || expected === null || !isLate(alert)) return null;
@@ -124,9 +124,14 @@ export function lateLine(
       lateText
     );
 
+  const staleReference = Boolean(
+    options?.referenceDate && daysBetween(options.referenceDate, new Date()) !== 0,
+  );
+  const endLabel = t(staleReference ? "ui.line.data_date" : "ui.line.today");
+
   const ariaLabel = text(
     {
-      key: "ui.line.aria",
+      key: staleReference ? "ui.line.aria_data_date" : "ui.line.aria",
       params: {
         lastDate: { day: lastOrder },
         cadence: cadence ?? interval,
@@ -161,7 +166,7 @@ export function lateLine(
         text: fmt(expected),
         className: "x",
       },
-      { title: t("ui.line.today"), text: fmt(0) },
+      { title: endLabel, text: fmt(0) },
     ],
     wide: prev > 1 ? 1 : 0,
     className: cn(

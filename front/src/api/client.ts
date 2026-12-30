@@ -1,5 +1,13 @@
-export const API_BASE_URL =
-  import.meta.env.VITE_API_URL?.replace(/\/$/, "") ?? "http://localhost:8000";
+export function resolveApiBaseUrl(rawUrl: string | undefined, isProd: boolean): string {
+  const trimmed = rawUrl?.trim().replace(/\/+$/, "");
+  if (trimmed) return trimmed;
+  return isProd ? "/api" : "http://localhost:8000";
+}
+
+export const API_BASE_URL = resolveApiBaseUrl(
+  import.meta.env?.VITE_API_URL,
+  Boolean(import.meta.env?.PROD),
+);
 
 function toApiUrl(path: string): string {
   return path.startsWith("http")

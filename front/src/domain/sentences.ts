@@ -34,7 +34,19 @@ function isGrowing({ orders = [] }: Alert): boolean {
 
 export function why(alert: Alert): Sentence {
   const { family, cadence, lastOrder, expected } = alert;
-  if (lastOrder === null || expected === null) return { key: "ui.real.no_dates" };
+  if (lastOrder === null && expected === null) return { key: "ui.real.no_dates" };
+  if (lastOrder === null) {
+    return {
+      key: expected! < 0 ? "ui.real.no_last_late" : "ui.real.no_last_due",
+      params: { expected: { day: expected! } },
+    };
+  }
+  if (expected === null) {
+    return {
+      key: "ui.real.no_expected",
+      params: { lastDate: { day: lastOrder } },
+    };
+  }
   if (!family || !cadence) {
     return {
       key: expected < 0 ? "ui.real.say_late" : "ui.real.say_due",

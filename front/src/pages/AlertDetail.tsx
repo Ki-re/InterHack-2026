@@ -11,14 +11,15 @@ import { Icon } from "@/components/ui/icon";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { formatDay } from "@/domain/dates";
 import { isLate } from "@/domain/sentences";
-import { useWorkspace } from "@/workspace/WorkspaceContext";
+import { useDemoHref, useWorkspace } from "@/workspace/WorkspaceContext";
 
 /** One alert: how late, why, what to do now, and either the delay line or the three facts (D577-579). */
 export function AlertDetail() {
   const { alertId } = useParams();
-  const { alerts, today, state, retry } = useWorkspace();
+  const { alerts, today, referenceDate, state, retry } = useWorkspace();
   const { t, language } = useTranslation();
   const goList = useGoClick()("/dashboard");
+  const href = useDemoHref();
   const speaker = { t, today, language };
 
   const alert = state === "ready" ? alerts.find((item) => item.id === alertId) : undefined;
@@ -49,7 +50,7 @@ export function AlertDetail() {
     return (
       <div className="det">
         <StateBox title={t("ui.state.alert_missing")} body={t("ui.state.alert_missing_body")}>
-          <Link className="btn pri" to="/dashboard" onClick={goList}>
+          <Link className="btn pri" to={href("/dashboard")} onClick={goList}>
             <Icon name="back" />
             {t("app.alerts")}
           </Link>
@@ -58,7 +59,7 @@ export function AlertDetail() {
     );
   }
 
-  const line = alert.status === "pending" && isLate(alert) ? lateLine(alert, speaker) : null;
+  const line = alert.status === "pending" && isLate(alert) ? lateLine(alert, speaker, { referenceDate }) : null;
   const orders = alert.orders ?? [];
   const gaps = orders.slice(1).map((day, index) => orders[index] - day);
   const { lastOrder, expected, cadence } = alert;
@@ -66,10 +67,21 @@ export function AlertDetail() {
 
   return (
     <div className="det">
-      <Link className="btn quiet back" to="/dashboard" onClick={goList}>
+      <Link className="btn quiet back" to={href("/dashboard")} onClick={goList}>
         <Icon name="back" />
         {t("app.alerts")}
       </Link>
+      {referenceDate && (
+        <p className="note" id="ref">
+          {t("ui.real.reference", {
+            date: formatDay(referenceDate, 0, language, {
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+            }),
+          })}
+        </p>
+      )}
       <Headline alert={alert} today={today} />
       <NextStep alert={alert} today={today} />
       {line ? (

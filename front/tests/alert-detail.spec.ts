@@ -214,6 +214,7 @@ test("an unknown id and a signed-in id of another delegate show alert_missing wi
   await page.locator(".state a").click();
   await expect(page).toHaveURL(/\/dashboard$/);
 
+  await page.evaluate(() => sessionStorage.clear());
   await mockApi(page, baseURL!);
   await openPreview(page, "/dashboard/alerts/201"); // belongs to delegate 2, delegate 1 is active
   await expect(page.locator(".state h2")).toHaveText("Aquesta alerta no existeix");
@@ -287,4 +288,70 @@ test("with motion, opening sets fwd and draws the line; back link and header log
   expect(logoLog.dirs).toContain("back");
   expect(logoLog.mors).toContain("back");
   await expect(page.locator("#c1")).toBeFocused();
+});
+
+test("signed-in detail shows reference date and data date on timeline while demo keeps today, and single-missing-date states what is missing in 3 languages", async ({
+  page,
+  baseURL,
+}) => {
+  // 1. Demo keeps "Avui" and omits #ref
+  await enterDemo(page, "delegate");
+  await page.locator("#c1").click();
+  await expect(page.locator("#ref")).toHaveCount(0);
+  await expect(page.locator(".ln .p .z b")).toHaveText("Avui");
+  await page.locator(".demo button").click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.evaluate(() => sessionStorage.clear());
+
+  // 2. Signed in shows #ref and "Data de les dades" / "Fecha de los datos" / "Data date"
+  await mockApi(page, baseURL!);
+  await seedSession(page, "sales_delegate");
+
+  for (const [lang, refText, pointText, missLastText, missExpectedText] of [
+    [
+      "ca",
+      "Dades fins al 29 de desembre del 2025",
+      "Data de les dades",
+      "No hi ha data de l’última",
+      "No hi ha previsió de la pròxima",
+    ],
+    [
+      "es",
+      "Datos hasta el 29 de diciembre de 2025",
+      "Fecha de los datos",
+      "No hay fecha del último",
+      "No hay previsión del próximo",
+    ],
+    [
+      "en",
+      "Data up to 29 December 2025",
+      "Data date",
+      "The last-order date is missing",
+      "The expected-order date is missing",
+    ],
+  ] as const) {
+    await page.addInitScript((l) => localStorage.setItem("app_lang", l), lang);
+    const baseRow = alertRows[1][0];
+    await page.route("**/api/alerts?*", (route) =>
+      route.fulfill({
+        json: [
+          baseRow,
+          { ...baseRow, id: "301", lastOrderDate: null, predictedNextPurchase: "2025-12-17" },
+          { ...baseRow, id: "302", lastOrderDate: "2025-10-08", predictedNextPurchase: null },
+        ],
+      }),
+    );
+
+    await page.goto("/dashboard/alerts/1");
+    await expect(page.locator("#ref")).toHaveText(refText);
+    await expect(page.locator(".ln .p .z b")).toHaveText(pointText);
+
+    await page.goto("/dashboard/alerts/301");
+    await expect(page.locator(".say")).toContainText(missLastText);
+    await expect(page.locator(".say")).not.toContainText(/No hi ha dates|No hay fechas de pedido|no order dates/i);
+
+    await page.goto("/dashboard/alerts/302");
+    await expect(page.locator(".say")).toContainText(missExpectedText);
+    await expect(page.locator(".say")).not.toContainText(/No hi ha dates|No hay fechas de pedido|no order dates/i);
+  }
 });

@@ -214,6 +214,7 @@ export function regionalData(response: RegionalDashboardResponse, now: Date): Re
           name: c.name,
           delegateId: String(a.id),
           value: customerValue(c.customerValue),
+          community: c.codCcaa ?? null,
         })),
       ),
     ),

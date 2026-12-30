@@ -129,7 +129,7 @@ export function PanelList({ kpis, levelAlerts }: { kpis: Kpis; levelAlerts: Aler
 
   if (delegate) {
     const clients = sortByMetric(
-      delegateClients(delegate, levelAlerts, org),
+      delegateClients(level, levelAlerts, alerts, org),
       (c) => computeKpis(c.alerts, "client"),
       metric,
     );

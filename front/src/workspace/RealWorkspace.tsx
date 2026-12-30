@@ -118,16 +118,21 @@ function useShared(data: RealData) {
 }
 
 function Delegate({ leave, children }: AreaProps) {
-  const [now] = useState(() => new Date());
+  const [fallbackNow] = useState(() => new Date());
   const [choice, setChoice] = useState(storedDelegate);
   const agents = useAgents();
   const agent = agents.data?.find((a) => String(a.id) === choice) ?? agents.data?.[0];
   const rows = useAlerts(agent?.id);
   const delegateId = agent ? String(agent.id) : "";
+  const updatedAt = rows.dataUpdatedAt || agents.dataUpdatedAt;
+  const arrived = useMemo(
+    () => (updatedAt ? new Date(updatedAt) : fallbackNow),
+    [updatedAt, fallbackNow],
+  );
   // only the chosen delegate's rows, never the previous one's
   const data = useMemo(
-    () => (agents.data ? delegateData(rows.data ?? [], agents.data, delegateId, now) : noData(now)),
-    [agents.data, rows.data, delegateId, now],
+    () => (agents.data ? delegateData(rows.data ?? [], agents.data, delegateId, arrived) : noData(arrived)),
+    [agents.data, rows.data, delegateId, arrived],
   );
   const {
     notifications,
@@ -171,18 +176,22 @@ function Delegate({ leave, children }: AreaProps) {
 }
 
 function Regional({ leave, children }: AreaProps) {
-  const [now] = useState(() => new Date());
+  const [fallbackNow] = useState(() => new Date());
   const dashboard = useQuery({
     queryKey: ["regional-dashboard", null],
     queryFn: () => getRegionalDashboard(),
   });
+  const arrived = useMemo(
+    () => (dashboard.dataUpdatedAt ? new Date(dashboard.dataUpdatedAt) : fallbackNow),
+    [dashboard.dataUpdatedAt, fallbackNow],
+  );
   const data = useMemo(
-    () => (dashboard.data ? regionalData(dashboard.data, now) : noData(now)),
-    [dashboard.data, now],
+    () => (dashboard.data ? regionalData(dashboard.data, arrived) : noData(arrived)),
+    [dashboard.data, arrived],
   );
   const before = useMemo(
-    () => dashboard.data && alertsWeekAgo(dashboard.data, now),
-    [dashboard.data, now],
+    () => dashboard.data && alertsWeekAgo(dashboard.data, arrived),
+    [dashboard.data, arrived],
   );
 
   const workspace: Workspace = {

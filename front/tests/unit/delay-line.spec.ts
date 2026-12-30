@@ -94,3 +94,32 @@ test("DelayLine renders segments, points and accessible role", () => {
   expect(html).toContain('class="d x"');
   expect(html).toContain('class="d z"');
 });
+
+test("lateLine uses Data date when referenceDate differs from visitor calendar day across ca, es, and en", () => {
+  const stale = new Date(2025, 11, 29, 12);
+  for (const [lang, expectedLabel] of [
+    ["ca", "Data de les dades"],
+    ["es", "Fecha de los datos"],
+    ["en", "Data date"],
+  ] as const) {
+    const sp = { ...speaker(lang), today: stale };
+    const props = lateLine(
+      { ...base, lastOrder: -82, expected: -37 },
+      sp,
+      { referenceDate: stale },
+    )!;
+    expect(props.points[props.points.length - 1].title).toBe(expectedLabel);
+    expect(props.ariaLabel).toContain(expectedLabel);
+  }
+
+  // When referenceDate is omitted (demo) or matches visitor day, keep "Today" label
+  const now = new Date();
+  const demoProps = lateLine({ ...base, lastOrder: -82, expected: -37, cadence: 45, family: "anaesthesia" }, speaker("ca"))!;
+  expect(demoProps.points[demoProps.points.length - 1].title).toBe("Avui");
+  const todayRefProps = lateLine(
+    { ...base, lastOrder: -82, expected: -37 },
+    { ...speaker("en"), today: now },
+    { referenceDate: now },
+  )!;
+  expect(todayRefProps.points[todayRefProps.points.length - 1].title).toBe("Today");
+});

@@ -30,12 +30,15 @@ export type DelegateClientGroup = {
   alerts: Alert[];
 };
 
-/** Groups a delegate's alerts by clinic and includes signed-in clients with zero alerts. */
+/** Groups a delegate's alerts by clinic and includes unfiltered zero-alert clients matching the level. */
 export function delegateClients(
-  delegate: string,
+  level: Level,
   levelAlerts: readonly Alert[],
+  allAlerts: readonly Alert[],
   org: Org,
 ): DelegateClientGroup[] {
+  const delegate = level.delegate;
+  if (!delegate) return [];
   const byClinic = new Map<string, DelegateClientGroup>();
   for (const alert of levelAlerts) {
     const group = byClinic.get(alert.clinicId);
@@ -49,8 +52,11 @@ export function delegateClients(
       });
     }
   }
+  const clinicsWithAlerts = new Set(allAlerts.map((a) => a.clinicId));
   for (const client of org.clients ?? []) {
     if (client.delegateId !== delegate || byClinic.has(client.id)) continue;
+    if (clinicsWithAlerts.has(client.id)) continue;
+    if (level.community && client.community !== level.community) continue;
     byClinic.set(client.id, {
       id: client.id,
       name: client.name,
@@ -78,7 +84,7 @@ export function buildTableRows({
   const { region, manager, delegate } = level;
 
   if (delegate) {
-    return delegateClients(delegate, levelAlerts, org).map((client) => ({
+    return delegateClients(level, levelAlerts, alerts, org).map((client) => ({
       id: client.id,
       act: "cl",
       name: client.name,

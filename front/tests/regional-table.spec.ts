@@ -392,3 +392,105 @@ test("signed-in delegate lists clients with zero alerts as zeros or em-dash in p
   await expect(row).toBeVisible();
   await expect(row.locator("td .v")).toHaveText(["—", "0", "0", "—"]);
 });
+
+test("community filter hides other-community clients and shows zero-alert clients only in matching community", async ({
+  page,
+  baseURL,
+}) => {
+  await mockApi(page, baseURL!);
+  const zeroKpis = {
+    totalAlerts: 0,
+    pendingAlerts: 0,
+    attendedAlerts: 0,
+    dismissedAlerts: 0,
+    attendedRate: 0,
+    dismissalRate: 0,
+    highRiskBacklog: 0,
+    overdueFollowups: 0,
+    averageResponseHours: null,
+    executionScore: 0,
+    status: "good" as const,
+  };
+  await page.route("**/api/regional-dashboard", async (route) => {
+    const withEmpty = structuredClone(regionalResponse);
+    withEmpty.regions[0].managers[0].agents[0].clients.push(
+      {
+        id: 106,
+        name: "Clínica sense alertes 106",
+        customerValue: "low",
+        segment: "standard",
+        codCcaa: "01",
+        kpis: zeroKpis,
+        alerts: [],
+      },
+      {
+        id: 107,
+        name: "Clínica sense alertes 107",
+        customerValue: "low",
+        segment: "standard",
+        codCcaa: "08",
+        kpis: zeroKpis,
+        alerts: [],
+      },
+    );
+    await route.fulfill({ json: withEmpty });
+  });
+  await seedSession(page, "regional_manager");
+  await page.addInitScript(() => {
+    localStorage.setItem("app_lang", "ca");
+  });
+
+  // Under community=01 filter: 101 and zero-alert 106 appear; 102 (08), 103 (null), and zero-alert 107 (08) do not
+  await page.goto("/regional-dashboard/table?region=south&community=01&delegate=1");
+  await expect(page.locator('.tbl tbody tr[data-act="cl"]')).toHaveCount(2);
+  await expect(page.locator('.tbl tbody tr[data-act="cl"]', { hasText: "101" })).toBeVisible();
+  await expect(page.locator('.tbl tbody tr[data-act="cl"]', { hasText: "106" })).toBeVisible();
+  await expect(page.locator('.tbl tbody tr[data-act="cl"]', { hasText: "102" })).toHaveCount(0);
+  await expect(page.locator('.tbl tbody tr[data-act="cl"]', { hasText: "103" })).toHaveCount(0);
+  await expect(page.locator('.tbl tbody tr[data-act="cl"]', { hasText: "107" })).toHaveCount(0);
+
+  // Map panel enforces the exact same rule under community=01
+  await page.goto("/regional-dashboard?region=south&community=01&delegate=1");
+  await expect(page.locator(".rl li")).toHaveCount(2);
+  await expect(page.locator(".rl li", { hasText: "101" })).toBeVisible();
+  await expect(page.locator(".rl li", { hasText: "106" })).toBeVisible();
+  await expect(page.locator(".rl li", { hasText: "102" })).toHaveCount(0);
+  await expect(page.locator(".rl li", { hasText: "103" })).toHaveCount(0);
+  await expect(page.locator(".rl li", { hasText: "107" })).toHaveCount(0);
+
+  // Without community filter (manager=11): both 106 and 107 appear with zeros
+  await page.goto("/regional-dashboard/table?region=south&manager=11&delegate=1");
+  await expect(page.locator('.tbl tbody tr[data-act="cl"]', { hasText: "106" })).toBeVisible();
+  await expect(page.locator('.tbl tbody tr[data-act="cl"]', { hasText: "107" })).toBeVisible();
+});
+
+test("regional and delegate overdue counts use response arrival time (dataUpdatedAt) rather than mount clock", async ({
+  page,
+  baseURL,
+}) => {
+  await mockApi(page, baseURL!);
+  const dueSoon = new Date(Date.now() + 250).toISOString();
+  await page.route("**/api/regional-dashboard", async (route) => {
+    const delayed = structuredClone(regionalResponse);
+    for (const r of delayed.regions) {
+      for (const m of r.managers) {
+        for (const a of m.agents) {
+          for (const c of a.clients) {
+            for (const al of c.alerts) {
+              if (al.status === "pending") al.dueAt = dueSoon;
+            }
+          }
+        }
+      }
+    }
+    await new Promise((res) => setTimeout(res, 550));
+    await route.fulfill({ json: delayed });
+  });
+  await seedSession(page, "regional_manager");
+  await page.addInitScript(() => {
+    localStorage.setItem("app_lang", "ca");
+  });
+
+  await page.goto("/regional-dashboard");
+  await expect(page.locator('label:has(#m-over) b')).not.toHaveText("0");
+});
