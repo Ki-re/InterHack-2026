@@ -85,15 +85,15 @@ const isInnerPath = (pathname: string) =>
   pathname === "/regional-dashboard" ||
   pathname.startsWith("/regional-dashboard/");
 
+/** Back and Forward: an entry marked by the demo runs it again, any other belongs to the saved session. */
 function syncDemoHistory(isPop: boolean, pathname: string) {
-  if (!isInnerPath(pathname)) return;
   if (isPop) {
     const mark = historyDemo();
     if (mark) startDemo(mark);
     else if (demoRole() && hasStoredSession()) endDemo();
   }
   const active = demoRole();
-  if (active) markDemoHistory(active);
+  if (active && isInnerPath(pathname)) markDemoHistory(active);
 }
 
 syncDemoHistory(hadEntry, router.state.location.pathname);

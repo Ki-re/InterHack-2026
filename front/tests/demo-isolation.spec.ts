@@ -705,6 +705,10 @@ test("history entries keep demo or session identity across Back, Forward, and bl
     expect(api.requests).toEqual([]);
     await page.goForward();
     await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole("heading", { level: 1, name: /Cada clínica compra amb un ritme\./ })).toBeVisible();
+    // Forward is out of the demo again, and the signed-in screens did not load on the way.
+    expect(await page.evaluate(() => sessionStorage.getItem("keepinibsa.demo"))).toBeNull();
+    expect(api.requests).toEqual([]);
 
     // Back past landing and chooser to the signed-in session entry ends demo and shows backend data
     await page.goBack();
