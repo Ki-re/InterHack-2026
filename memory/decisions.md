@@ -1,17 +1,18 @@
 # Decisions
 
 ## Stack
-- Frontend uses React, Vite, TypeScript, Tailwind CSS, shadcn/ui, React Router, TanStack Query, and Framer Motion for subtle animations.
-- Backend uses FastAPI, Pydantic, async SQLAlchemy 2.0, SQLite, Alembic.
-- Infra uses Docker Compose with hot reload for frontend and backend.
+- Frontend uses React 19, Vite 6, TypeScript, Tailwind CSS v4, `@radix-ui/react-slot`, `class-variance-authority`, React Router, and TanStack Query, paired with a self-contained design stylesheet (`front/src/styles/design.css`) imported in `front/src/main.tsx` after `front/src/index.css`.
+- Backend uses FastAPI, Pydantic, async SQLAlchemy 2.0, SQLite, and Alembic.
+- Infra uses Docker Compose with hot reload for frontend and backend, plus `front/nginx.conf` for production headers and CSP.
 
 ## Architecture
 - SQLite remains the default local database.
 - Backend endpoints stay thin; reusable logic belongs in `back/app/services`.
 - Backend database access uses `AsyncSession`; sync SQLAlchemy sessions are not used.
-- Frontend pages live in `front/src/pages`; shared UI lives in `front/src/components`.
-- shadcn UI components live in `front/src/components/ui` via the `@/components/ui` alias.
-- i18n is implemented via a lightweight React Context (`LanguageContext`) and JSON locale files in `front/src/locales`; supported languages are Catalan, Spanish, and English.
+- Frontend pages live in `front/src/pages`; shared UI lives in `front/src/components`; domain calculations live in `front/src/domain`.
+- Workspace abstraction (`front/src/workspace/WorkspaceContext.tsx`) lets delegate and regional screens run against either browser-only demo data (`front/src/demo/DemoWorkspace.tsx`) or signed-in API adapters (`front/src/workspace/RealWorkspace.tsx`).
+- i18n is implemented via a lightweight React Context (`LanguageContext`) and JSON locale files in `front/src/locales/{ca,es,en}.json`; formatting preserves typographic apostrophes and ellipses without touching interpolated values.
+- Storage helper `front/src/lib/storage.ts` (`withStorage`) keeps language and demo/session state working in memory when browser storage is blocked.
 
 ## AI
 - AI models use a multi-head architecture for multi-task learning to prevent gradient interference.
@@ -25,56 +26,31 @@
     - **Masked Loss**: 'Days' loss is only calculated for samples with actual repurchases.
 - Evaluation: 'Days' accuracy is measured with ±3 days and 10% relative tolerance.
 
-## Auth
-- Email/password auth uses JWT bearer tokens.
-- Frontend stores the access token in `localStorage`.
-- Password hashes use stdlib PBKDF2-HMAC SHA-256.
-- No OAuth, session cookies, refresh tokens, or roles in the starter auth flow.
-- INIBSA frontend MVP temporarily uses mocked localStorage auth with role selection (`sales_delegate`, `regional_manager`) and does not call backend auth endpoints.
-- Public demo mode is always enabled for the hackathon demo. User-facing actions can update the frontend state but must not persist DB mutations from the demo UI.
+## Auth and Providers
+- Email/password auth uses JWT bearer tokens and stdlib PBKDF2-HMAC SHA-256 password hashes (`back/app/services/auth.py`).
+- Registration (`POST /auth/register`) is closed (`403`) unless `REGISTRATION_ENABLED=true` (default `false`).
+- Provider calls (`/ai/chat`, `/audio/synthesize`, `/audio/transcribe`) are gated by `EXTERNAL_PROVIDERS_ENABLED` (default `false` returns canned responses). Without a valid bearer token, requests receive the canned demo response ("no token means demo").
+- When `EXTERNAL_PROVIDERS_ENABLED=true`, live provider calls also require `JWT_SECRET_KEY` to be at least 32 characters and not a published placeholder.
+- Rate limit is in-process and stdlib only, keyed on `X-Forwarded-For` / client host.
+- Frontend trial/demo sign-in on `/login` stores the selected role session (`sales_delegate` or `regional_manager`) in `localStorage` under `inibsa.salesDelegateSession`, as indicated by the login screen's trial notice.
 
-## Public deployment
-- Endpoints stay unauthenticated (frontend auth is mocked). Paid providers are off unless `EXTERNAL_PROVIDERS_ENABLED=true`.
-- Rate limit is in-process and stdlib only, keyed on the last `X-Forwarded-For` entry (set by nginx).
-- A weak JWT secret only warns: there is no production environment flag, and refusing to boot could take the demo down.
-
-## INIBSA MVP
-- Public `/` is a project landing page; the role login lives at `/login`.
-- The landing page is intentionally scroll-less for hackathon/demo presentation, using a dense three-column executive overview instead of stacked marketing sections.
-- Landing brand/title is KeepInibsa, while the challenge context remains INIBSA Smart Demand Signals. The landing recalc cadence is weekly.
-- Sales alerts are loaded from the backend alert endpoint, but demo management actions remain frontend-local.
-- Regional dashboard uses real backend tables and deterministic seed data as the bridge from mockups to future production data.
-- Regional manager performance is alert-execution centered: pending load, attended rate, high-risk backlog, overdue follow-ups, dismissals, and response time.
-- The interactive Spain map is a custom SVG with three commercial areas; no chart/map package is added for this MVP.
-- React local state is sufficient for attended status, follow-up questionnaire data, and AI insight panel messages.
-- LLM, TTS, and STT controls are disabled at the frontend layer in demo mode and replaced with deterministic copy plus an explicit disclaimer.
-- The UI direction is clean enterprise SaaS: neutral surfaces, dense table-first workflow, and restrained blue/green/red status accents.
-- Mock clients are dental clinics with dental supply context.
-- ChurnType is open-ended (`"total" | string`) — "total" is translated via i18n, any other string (e.g. "Producto 1") is displayed as-is.
-- Percentage columns use color-coded pill badges (not progress bars): risk uses red/amber/green, opportunity uses the inverse.
+## Public Demo and Redesign
+- Public `/` is a four-section scrolling editorial landing page (`Landing`, `HowItWorks`, `Models`, `Team`) tracked via `IntersectionObserver` (`useSections.ts`) with section hash jumps (`#landing`, `#how`/`#landing-2`, `#models`/`#landing-3`, `#team`/`#landing-4`), while `/demo` opens the role chooser modal and `/login` hosts the trial role selector.
+- The demo has no backend: `front/src/demo/` builds the 600 dental-clinic alerts, organization hierarchy, KPIs, notices, and assistant answers locally in the browser (`sessionStorage["keepinibsa.demo"]`), performing zero API requests and leaving user actions in memory.
+- Theme: `color-scheme: light` following `front/src/styles/design.css`, replacing the earlier dark variant tokens; the design stylesheet is kept intact as a single file.
+- Motion: `front/src/lib/motion.ts` and `front/src/lib/navigate.ts` coordinate View Transitions (`data-dir`, `html.mor` shared-element morphs between list and alert detail) and WAAPI level slides on `/regional-dashboard`, falling back cleanly when `prefers-reduced-motion: reduce` is active. History entry index stays synced via `router.subscribe(() => rememberEntry())`.
+- Dates when signed in: list and regional screens use the API response's `inference_reference_date` (`referenceDate`) as `today`, while interactive actions taken during the session are stamped with the current browser day.
+- Interactive Spain map uses a static custom SVG projection (`front/src/data/spain-map.ts`) rendered without external map libraries (`d3-geo` and `topojson-*` removed).
 
 ## Branding
-- Brand name is INIBSA (not INSIBA).
-- App/demo product name is KeepInibsa.
-- `front/src/assets/logo.png`: full logo (icon + name). Used in AppLayout header and Login card.
-- `front/src/assets/icon.png`: icon only. Used as favicon (`front/public/icon.png`), page title "INIBSA", and small badge contexts in Login.
-- No nav links or subtitles shown in the AppLayout header — logo stands alone.
+- Brand name is INIBSA; app product name is KeepInibsa.
+- `front/src/assets/logo.png` and `front/public/icon.png` / `front/public/favicon.svg` provide brand marks, and `front/src/assets/team/` bundles contributor portraits alongside the bundled Onest font (`front/src/assets/fonts/`).
 
 ## Docker
-- Frontend uses a named volume (`frontend_node_modules`) to persist node_modules for hot-reload performance.
-- When new npm packages are added to `package.json`, the volume must be removed (`docker volume rm interhack-2026_frontend_node_modules`) and the container restarted so it repopulates from the rebuilt image.
-- When new Python packages are added to `requirements.txt`, the backend image must be rebuilt (`docker compose build backend && docker compose up -d backend`).
+- Frontend uses a named volume (`frontend_node_modules`) to persist dependencies; remove and recreate it when `front/package.json` dependencies change.
+- Backend image dependencies are installed from `back/requirements.txt`.
 
 ## LLM / Gemini AI
-- AI chat is routed through the FastAPI backend (`POST /ai/chat`) so the `GEMINI_API_KEY` never reaches the browser.
-- System prompt lives in `back/app/llm/prompt.yaml` as the single source of truth for model behaviour — iterate prompt without touching Python code.
-- Model: Gemini 1.5 Flash. System prompt injected via `system_instruction`. Conversation history passed as `contents[]` (alternating user/model turns).
-- Gemini call is synchronous (`google-generativeai` SDK); wrapped in `asyncio.to_thread` to stay non-blocking in the FastAPI async context.
-- No streaming for now — add later if UX requires it.
-- If `GEMINI_API_KEY` is empty, the endpoint returns `503` with a clear message; frontend shows inline error in the chat, not a toast.
-- Prompt guardrails: language-adaptive (CA/ES), concise (2–4 paragraphs), non-technical phrasing, INIBSA domain only, no hallucination of data not in the alert context.
-
-## Tradeoffs
-- Prefer small starter patterns over enterprise abstractions.
-- Avoid global state libraries until needed.
-- Use Docker Compose commands as the reliable verification path.
+- AI chat is routed through FastAPI (`POST /ai/chat`) so `GEMINI_API_KEY` stays server-side (`back/app/llm/`).
+- System prompt lives in `back/app/llm/prompt.yaml`.
+- Model: Gemini 2.5 Flash via `google-genai`, wrapped in `asyncio.to_thread`.

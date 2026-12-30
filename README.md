@@ -98,12 +98,11 @@ React dashboards for delegates and regional managers
 
 ### Frontend
 
-- React 19, Vite, TypeScript, Tailwind CSS, shadcn-style primitives.
-- React Router for role-based dashboard routing.
-- TanStack Query for backend reads.
-- Framer Motion for subtle dashboard transitions.
-- d3-geo and topojson for the interactive Spain map.
-- Catalan and Spanish localization.
+- **React 19, Vite, TypeScript, Tailwind CSS v4**, and a self-contained design stylesheet (`front/src/styles/design.css`).
+- **React Router** for public landing, demo, login, delegate, assistant, and regional routes.
+- **TanStack Query** for backend reads.
+- **Custom SVG Spain map** (`front/src/data/spain-map.ts`) projected by autonomous community.
+- **Catalan, Spanish, and English localization** (`ca`, `es`, `en` in `front/src/locales/`).
 
 ### Integrations
 
@@ -115,12 +114,10 @@ React dashboards for delegates and regional managers
 
 ## Main User Flows
 
-1. A user selects a role on the login screen.
-2. Sales delegates enter the operational alert dashboard.
-3. Regional managers enter the regional performance dashboard.
-4. Alerts are reviewed, filtered, attended, dismissed, or reopened.
-5. The AI panel explains a selected alert in the context of the user question.
-6. Commercial interactions are persisted as event history for learning and traceability.
+1. Open `/` or `/demo` to explore the public demo in Catalan (`ca`), Spanish (`es`), or English (`en`) as either a sales delegate or regional manager — completely in browser memory with no backend calls.
+2. Or visit `/login` to select a trial role for the backend-backed workspace (`/dashboard` for sales delegates, `/regional-dashboard` for regional managers).
+3. Review alerts, filter by client or product family, record follow-ups or dismiss/reopen alerts with undo, and ask alert-context questions in `/assistant`.
+4. Drill through regional execution KPIs across regions, managers, autonomous communities, delegates, and clinics at risk on `/regional-dashboard`, `/regional-dashboard/table`, and `/regional-dashboard/clinics`.
 
 ## Running the Project
 
@@ -130,13 +127,20 @@ React dashboards for delegates and regional managers
 - PowerShell on Windows
 - Environment variables based on `.env.example`
 
+### Environment Settings
+
+Copy `.env.example` to `.env` if needed (`start.ps1` does this automatically):
+
+- `EXTERNAL_PROVIDERS_ENABLED=false` (default): AI chat and audio endpoints return canned responses without calling Gemini, ElevenLabs, or AssemblyAI. Before setting `EXTERNAL_PROVIDERS_ENABLED=true`, configure a strong random `JWT_SECRET_KEY` (at least 32 characters, not a placeholder) and review existing accounts in the `users` table.
+- `REGISTRATION_ENABLED=false` (default): keeps `POST /auth/register` closed (`403`).
+
 ### Start
 
 ```powershell
 ./start.ps1
 ```
 
-The script checks Docker, creates `.env` from `.env.example` when missing, runs migrations when needed, and starts the Docker stack.
+The script checks Docker, creates `.env` from `.env.example` when missing, and starts the Docker stack.
 
 ### URLs
 
@@ -147,20 +151,30 @@ The script checks Docker, creates `.env` from `.env.example` when missing, runs 
 ### Useful Commands
 
 ```powershell
+# Frontend typecheck, build, and tests (hosted locally)
+cd front
+npm run typecheck
+npm run build
+npm test
+npm run test:matrix   # full 87-state x 6-size x 3-language + axe matrix
+
+# Backend test suite
+cd back
+python -m pytest -q tests
+
+# Docker Compose helpers
 docker compose up --build
 docker compose run --rm backend alembic upgrade head
-docker compose run --rm frontend npm run typecheck
-docker compose run --rm frontend npm run build
 ```
 
 ## Repository Layout
 
 ```text
-front/      React + Vite frontend
-back/       FastAPI backend, models, services, migrations
+front/      React + Vite frontend and Playwright suite
+back/       FastAPI backend, models, services, migrations, and pytest suite
 IA/         ML pipelines, generated predictions, alert CSVs, explainability work
 docs/       planning/spec artifacts
-memory/     project state used by AI agents
+memory/     project architecture, decisions, contracts, and state notes
 nginx/      production reverse proxy configuration
 scripts/    project automation
 ```
@@ -169,9 +183,15 @@ scripts/    project automation
 
 - `GET /health`
 - `GET /alerts`
+- `GET /agents`
+- `GET /notifications`
+- `PATCH /notifications/{notification_id}/read`
+- `PATCH /notifications/read-all`
 - `GET /regional-dashboard`
 - `POST /ai/chat`
-- `POST /auth/register`
+- `POST /audio/synthesize`
+- `POST /audio/transcribe`
+- `POST /auth/register` (closed unless `REGISTRATION_ENABLED=true`)
 - `POST /auth/login`
 - `GET /auth/me`
 

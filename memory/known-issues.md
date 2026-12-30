@@ -1,26 +1,15 @@
 # Known Issues
 
-## Bugs
-- Host `npm run typecheck` in `front/` fails because `tsc` is unavailable on the host install. Use `docker compose run --rm frontend npm run typecheck` instead.
+## Operational Notes
+- Old notification rows written before the one-per-alert rule stay in the table; `GET /notifications` returns only the newest row per alert.
+- In multi-worker deployments, concurrent worker startups running the daily notification job can each insert a row for a new alert; `GET /notifications` still returns one row per alert.
 
-- Notification rows written before the one-per-alert change stay in the table (nothing is deleted); `GET /notifications` no longer returns them.
-- Each of the two production workers runs the notification job; if both run at once they can each add a row for a new alert. The list still returns one per alert.
+## Incomplete / Demo-Scoped Features
+- Voice recording and playback buttons in the frontend run local sample flows and are not connected to live speech-to-text or text-to-speech backends.
+- Regional week-over-week comparison displays `"igual"` when the dataset uses frozen dates without distinct prior-week changes.
+- In public demo mode (`DemoWorkspace`), alert actions, notification read state, AI replies, and voice flows stay strictly in browser memory with no backend calls.
+- Live AI and voice provider calls (`EXTERNAL_PROVIDERS_ENABLED=true`) activate only when a non-placeholder `JWT_SECRET_KEY` of at least 32 characters is configured; every existing account in the `users` table can reach those providers once enabled.
+- Password reset, email verification, and refresh tokens are not implemented.
 
-## Incomplete Features
-- No automated backend tests.
-- No frontend route/auth smoke tests.
-- In public demo mode, alert actions, notification read state, AI responses, TTS, and STT are intentionally frontend-only or disabled so one demo user cannot alter another user's DB-backed baseline.
-- Regional dashboard data comes from deterministic seed rows, not production source systems yet.
-- No password reset or email verification.
-- No refresh token or role/permission model.
-
-## Security (open)
-- `PATCH /notifications/*` and `/auth/register` are unauthenticated and not rate limited.
-- `/docs` and `/openapi.json` are public.
-- `/ai/chat` `502` returns the raw provider error; chat and TTS text have no length cap (matters when providers are enabled).
-- INIBSA-provided sales data is tracked in the repo (`IA/Datasets.xlsx`, `IA/dataset.csv`, `IA/predicciones.csv`).
-
-## Technical Debt
-- JWT secret defaults to development value unless overridden in `.env`.
-- Current INIBSA frontend auth is mocked in `localStorage`; replace with backend auth before production use.
-- When adding new npm packages, the Docker named volume `interhack-2026_frontend_node_modules` must be manually removed and the container restarted, otherwise the stale volume shadows the new package.
+## Environment & Tooling
+- When modifying dependencies in `front/package.json`, remove and recreate the Docker `frontend_node_modules` volume so the container picks up the updated lockfile.
