@@ -23,6 +23,8 @@ def _client_ip(request: Request) -> str:
     except ValueError:
         return raw
     if isinstance(addr, ipaddress.IPv6Address):
+        if addr.ipv4_mapped:
+            return str(addr.ipv4_mapped)
         return str(ipaddress.ip_network(f"{addr}/64", strict=False))
     return raw
 

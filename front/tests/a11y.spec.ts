@@ -423,3 +423,32 @@ test("every route has one main#main[tabindex=-1] and leaving demo by keyboard or
   const afterBack = await page.evaluate(() => document.activeElement?.tagName ?? "NONE");
   expect(afterBack).not.toBe("BODY");
 });
+
+test("the filter button closes its popover by mouse and by touch, also after a press that slid off", async ({ browser }) => {
+  for (const hasTouch of [false, true]) {
+    const context = await browser.newContext({ hasTouch, viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    await page.addInitScript(() => sessionStorage.setItem("keepinibsa.demo", "delegate"));
+    await page.goto("/dashboard");
+    const button = page.locator("#flt");
+    const press = () => (hasTouch ? button.tap() : button.click());
+    const popover = page.locator("#pop");
+
+    await press();
+    await expect(popover).toHaveClass(/open/);
+    await press();
+    await expect(popover).not.toHaveClass(/open/);
+    await press();
+    await expect(popover).toHaveClass(/open/);
+
+    if (!hasTouch) {
+      await button.hover();
+      await page.mouse.down();
+      await page.mouse.move(700, 850);
+      await page.mouse.up();
+      await page.locator("#t-now").focus();
+      await expect(popover).not.toHaveClass(/open/);
+    }
+    await context.close();
+  }
+});

@@ -73,6 +73,13 @@ for (const lang of ["ca", "es", "en"] as const) {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const { api, pageErrors } = await openState(page, baseURL!, "landing", lang);
+    // Without the extra spacing the label keeps the two lines of the design.
+    const lines = await page.locator(".s1 .ln .r .u").evaluate((label) => {
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+    });
+    expect(lines).toBeLessThanOrEqual(2);
     await page.addStyleTag({
       content: "*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}p{margin-bottom:2em!important}",
     });

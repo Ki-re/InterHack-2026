@@ -64,8 +64,11 @@ export function Filters({ filter, onChange }: FiltersProps) {
         id="flt"
         aria-expanded={open}
         aria-controls="pop"
-        onPointerDown={() => {
+        onMouseDown={() => {
           pointerOnToggle.current = true;
+        }}
+        onMouseLeave={() => {
+          pointerOnToggle.current = false;
         }}
         onClick={() => {
           pointerOnToggle.current = false;

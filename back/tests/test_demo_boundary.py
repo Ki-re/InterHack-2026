@@ -242,6 +242,12 @@ def test_rate_limit_groups_ipv6_by_slash_64_and_keeps_unparseable(db_client, env
     assert post("2001:db8:abcd:12:ffff::99").status_code == 429
     assert post("2001:db8:abcd:13::1").status_code == 200
 
+    # IPv4 clients written as IPv6 are not one /64: each keeps its own count.
+    for _ in range(rate_limit.MAX_REQUESTS):
+        assert post("::ffff:192.0.2.1").status_code == 200
+    assert post("::ffff:192.0.2.1").status_code == 429
+    assert post("::ffff:192.0.2.2").status_code == 200
+
     for _ in range(rate_limit.MAX_REQUESTS):
         assert post("not-an-ip").status_code == 200
     assert post("not-an-ip").status_code == 429
