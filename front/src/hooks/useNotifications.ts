@@ -40,7 +40,6 @@ export function useNotifications(agentId: number | null) {
   // never the previous delegate's rows
   const rows = loaded && loaded.agentId === agentId ? loaded.rows : [];
   const notifications = rows.map((n) => ({ ...n, read_at: n.read_at ?? read.get(n.id) ?? null }));
-  const unreadCount = notifications.filter((n) => n.read_at === null).length;
 
   const mark = (ids: number[]) => {
     const now = new Date().toISOString();
@@ -55,5 +54,5 @@ export function useNotifications(agentId: number | null) {
     setReloadToken((count) => count + 1);
   };
 
-  return { notifications, unreadCount, loaded: hasLoaded, error, retry, markRead, markAllRead };
+  return { notifications, loaded: hasLoaded, error, retry, markRead, markAllRead };
 }

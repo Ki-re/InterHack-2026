@@ -116,7 +116,7 @@ React dashboards for delegates and regional managers
 
 1. Open `/` or `/demo` to explore the public demo in Catalan (`ca`), Spanish (`es`), or English (`en`) as either a sales delegate or regional manager — completely in browser memory with no backend calls.
 2. Or visit `/login` to select a trial role for the backend-backed workspace (`/dashboard` for sales delegates, `/regional-dashboard` for regional managers).
-3. Review alerts, filter by client or product family, record follow-ups or dismiss/reopen alerts with undo, and ask alert-context questions in `/assistant`.
+3. Review alerts, filter by client or churn type, record follow-ups or dismiss/reopen alerts with undo, and ask alert-context questions in `/assistant`.
 4. Drill through regional execution KPIs across regions, managers, autonomous communities, delegates, and clinics at risk on `/regional-dashboard`, `/regional-dashboard/table`, and `/regional-dashboard/clinics`.
 
 ## Running the Project
