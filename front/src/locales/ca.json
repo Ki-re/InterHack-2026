@@ -57,7 +57,7 @@
       "description": "El Dashboard mostra Alerts generades sobre dades reals proporcionades per INIBSA per entrenar i fer inference amb els models.",
       "clinics": "Clíniques base",
       "alerts": "Alerts demo",
-      "frequency": "Recalcul",
+      "frequency": "Pensat per actualitzar-se cada setmana",
       "weekly": "Setmanal"
     },
     "data": {

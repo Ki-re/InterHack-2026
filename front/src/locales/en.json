@@ -57,7 +57,7 @@
       "description": "The Dashboard shows Alerts generated from real data provided by INIBSA to train and run inference with our models.",
       "clinics": "Clinic base",
       "alerts": "Demo Alerts",
-      "frequency": "Refresh",
+      "frequency": "Designed for a weekly refresh",
       "weekly": "Weekly"
     },
     "data": {
