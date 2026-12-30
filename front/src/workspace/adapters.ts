@@ -195,9 +195,15 @@ function regionalRows(response: RegionalDashboardResponse) {
   );
 }
 
+function snapshotClock(response: RegionalDashboardResponse, fallback: Date): Date {
+  const generated = instant(response.generatedAt);
+  return generated === null ? fallback : new Date(generated);
+}
+
 export function regionalData(response: RegionalDashboardResponse, now: Date): RealData {
+  const clock = snapshotClock(response, now);
   const referenceDate = calendarDay(response.referenceDate) ?? undefined;
-  const today = referenceDate ?? now;
+  const today = referenceDate ?? clock;
   const managers = response.regions.flatMap((region) =>
     region.managers.map((m) => ({ id: String(m.id), name: m.name, zone: region.slug })),
   );
@@ -219,14 +225,15 @@ export function regionalData(response: RegionalDashboardResponse, now: Date): Re
       ),
     ),
   );
-  const alerts = regionalRows(response).map((x) => regionalAlert(x.row, x, today, now));
+  const alerts = regionalRows(response).map((x) => regionalAlert(x.row, x, today, clock));
   return { alerts, org: { ...orgOf(managers, delegates), clients }, today, referenceDate };
 }
 
 /** The regional list as it was seven days before `now`. */
 export function alertsWeekAgo(response: RegionalDashboardResponse, now: Date): Alert[] {
-  const cut = new Date(now.getTime() - 7 * 86_400_000);
-  const today = calendarDay(response.referenceDate) ?? now;
+  const clock = snapshotClock(response, now);
+  const cut = new Date(clock.getTime() - 7 * 86_400_000);
+  const today = calendarDay(response.referenceDate) ?? clock;
   const after = (at: string | null) => (instant(at) ?? -Infinity) > cut.getTime();
   return regionalRows(response)
     .filter((x) => !after(x.row.createdAt))

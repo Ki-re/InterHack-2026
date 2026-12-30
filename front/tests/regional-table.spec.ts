@@ -472,6 +472,7 @@ test("regional and delegate overdue counts use response arrival time (dataUpdate
   const dueSoon = new Date(Date.now() + 250).toISOString();
   await page.route("**/api/regional-dashboard", async (route) => {
     const delayed = structuredClone(regionalResponse);
+    delayed.generatedAt = "";
     for (const r of delayed.regions) {
       for (const m of r.managers) {
         for (const a of m.agents) {
@@ -493,4 +494,51 @@ test("regional and delegate overdue counts use response arrival time (dataUpdate
 
   await page.goto("/regional-dashboard");
   await expect(page.locator('label:has(#m-over) b')).not.toHaveText("0");
+});
+
+test("regional overdue follows response.generatedAt when reconnect refetch is delivered after deadlines", async ({
+  page,
+  baseURL,
+}) => {
+  await mockApi(page, baseURL!);
+  let calls = 0;
+  await page.route("**/api/regional-dashboard", async (route) => {
+    calls += 1;
+    const snap = structuredClone(regionalResponse);
+    const generated = new Date();
+    snap.generatedAt = generated.toISOString();
+    const dueSoon = new Date(generated.getTime() + 250).toISOString();
+    const farFuture = new Date(generated.getTime() + 3_600_000).toISOString();
+    let seenPending = 0;
+    for (const r of snap.regions) {
+      for (const m of r.managers) {
+        for (const a of m.agents) {
+          for (const c of a.clients) {
+            for (const al of c.alerts) {
+              if (al.status === "pending") {
+                seenPending += 1;
+                al.dueAt = calls >= 2 && seenPending <= 2 ? dueSoon : farFuture;
+              }
+            }
+          }
+        }
+      }
+    }
+    if (calls >= 2) {
+      await new Promise((res) => setTimeout(res, 950));
+    }
+    await route.fulfill({ json: snap });
+  });
+  await seedSession(page, "regional_manager");
+  await page.addInitScript(() => {
+    localStorage.setItem("app_lang", "ca");
+  });
+
+  await page.goto("/regional-dashboard");
+  await expect(page.locator('label:has(#m-over) b')).toHaveText("0");
+  await page.context().setOffline(true);
+  await page.context().setOffline(false);
+  await expect.poll(() => calls).toBe(2);
+  await page.waitForTimeout(1050);
+  await expect(page.locator('label:has(#m-over) b')).toHaveText("0");
 });

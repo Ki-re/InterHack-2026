@@ -121,8 +121,8 @@ test("the reference date is an ISO date or date-time; anything else is missing",
   expect(delegateData(broken, agentRows, "1", NOW).referenceDate).toBeUndefined();
 });
 
-test("without a reference date the regional offsets count from now", () => {
-  const data = regionalData({ ...regionalResponse, referenceDate: undefined }, NOW);
+test("without a reference date or generatedAt the regional offsets count from now", () => {
+  const data = regionalData({ ...regionalResponse, referenceDate: undefined, generatedAt: "" }, NOW);
   expect(data.today).toEqual(NOW);
   expect(data.referenceDate).toBeUndefined();
   expect(data.alerts[0].expected).toBe(daysBetween(NOW, new Date(2025, 6, 15)));
@@ -196,6 +196,7 @@ test("a late answer is penalised, a half is rounded to even, no community is kep
 /** The mock's response with these alerts only, all of one client. */
 function responseOf(alerts: Partial<AlertExecution>[]) {
   const response = structuredClone(regionalResponse);
+  response.generatedAt = NOW.toISOString();
   const [region] = response.regions;
   const [manager] = region.managers;
   const [agent] = manager.agents;
@@ -268,4 +269,41 @@ test("regionalData org has managers 11 and 12 and delegates 1 to 3 with the mock
     { id: "2", name: "Delegat de prova 2", managerId: "11" },
     { id: "3", name: "Delegat de prova 3", managerId: "12" },
   ]);
+});
+
+test("regionalData and alertsWeekAgo follow response.generatedAt as UTC over delayed arrival now, falling back when invalid", () => {
+  const response = responseOf([
+    { id: 1, createdAt: "2026-05-01T09:00:00", dueAt: "2026-05-12T08:30:00" },
+    { id: 2, createdAt: "2026-05-01T09:00:00", dueAt: "2026-05-12T09:00:01" },
+    { id: 3, createdAt: "2026-05-06T09:00:00", dueAt: "2026-05-15T09:00:00" },
+    { id: 4, createdAt: "2026-05-01T09:00:00", status: "attended", attendedAt: "2026-05-07T09:00:00", dueAt: "2026-05-15T09:00:00" },
+  ]);
+  response.generatedAt = "2026-05-12T09:00:00";
+  const delayedArrival = new Date("2026-05-20T09:00:00Z");
+
+  const zone = process.env.TZ;
+  process.env.TZ = "Europe/Madrid";
+  try {
+    const current = regionalData(response, delayedArrival);
+    expect(current.alerts.map((a) => a.overdue)).toEqual([true, false, false, false]);
+
+    const weekAgo = alertsWeekAgo(response, delayedArrival);
+    expect(weekAgo.map((a) => [a.id, a.status])).toEqual([
+      ["1", "pending"],
+      ["2", "pending"],
+      ["4", "pending"],
+    ]);
+
+    const invalid = { ...response, generatedAt: "not-a-timestamp" };
+    expect(regionalData(invalid, delayedArrival).alerts[1].overdue).toBe(true);
+    expect(alertsWeekAgo(invalid, delayedArrival).map((a) => [a.id, a.status])).toEqual([
+      ["1", "pending"],
+      ["2", "pending"],
+      ["3", "pending"],
+      ["4", "attended"],
+    ]);
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
 });

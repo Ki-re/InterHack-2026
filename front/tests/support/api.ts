@@ -174,8 +174,8 @@ function execution(
     purchasePropensity: 50,
     estimatedValue: 100,
     createdAt,
-    // 1001 is the only overdue alert, whatever the date of the run.
-    dueAt: id === 1001 ? "2026-01-15T09:00:00Z" : "2099-12-31T09:00:00Z",
+    // 1001 is the only overdue alert, relative to generatedAt or any later date.
+    dueAt: id === 1001 ? "2025-12-20T09:00:00Z" : "2099-12-31T09:00:00Z",
     attendedAt:
       attendedAfterHours === undefined
         ? null
