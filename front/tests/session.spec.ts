@@ -34,6 +34,12 @@ async function hold(page: Page, url: string, wanted: (route: Route) => boolean =
   return held;
 }
 
+/** Signs out and waits for the landing page: the address changes before the session ends. */
+async function leave(page: Page) {
+  await signOut(page);
+  await expect(page.getByRole("heading", { level: 1, name: /Cada clínica compra amb un ritme\./ })).toBeVisible();
+}
+
 const REFUSED = { status: 401, json: { detail: "Could not validate credentials." } };
 const bar = (page: Page) => page.locator(".demo");
 const clinic1 = (page: Page) => page.getByText("Clínica de prova 001");
@@ -62,6 +68,18 @@ for (const role of ["sales_delegate", "regional_manager"] as const) {
     expect(later.map((r) => r.headers.authorization)).toEqual(later.map(() => `Bearer ${session.token}`));
   });
 }
+
+test("a stored session sends its token with the very first request", async ({ page, baseURL }) => {
+  const api = await mockApi(page, baseURL!);
+  await seedSession(page, "sales_delegate");
+  await page.goto("/dashboard");
+  await expect(await findAlert(page, "Clínica de prova 001")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+
+  expect(api.requests.map((r) => r.headers.authorization)).toEqual(
+    api.requests.map(() => "Bearer test.sales_delegate.1.seeded"),
+  );
+});
 
 const WRONG = "Correu o contrasenya incorrectes.";
 const BUSY = "Massa intents. Espera un minut i torna-ho a provar.";
@@ -201,9 +219,8 @@ test("signing out removes its own stored session only", async ({ page, baseURL }
 
   const newer = sessionValue("sales_delegate", 2, "newer");
   await store(page, newer);
-  await signOut(page);
+  await leave(page);
 
-  await expect(page).toHaveURL(/\/$/);
   expect(await stored(page)).toBe(newer);
 });
 
@@ -214,8 +231,7 @@ test("a late 401 of an old token does not end the next session", async ({ page, 
   await page.goto("/dashboard");
   await expect.poll(() => held.length).toBe(1);
 
-  await signOut(page);
-  await expect(page).toHaveURL(/\/$/);
+  await leave(page);
   await visit(page, "/login");
   await fillLogin(page, account("sales_delegate", 2).email);
   await expect(page.locator(".hd .role")).toHaveText("Delegat de prova 2");
@@ -276,8 +292,7 @@ test("a second account on the same page sees nothing of the first", async ({ pag
   const api = await mockApi(page, baseURL!);
   await signIn(page, "sales_delegate");
   await expect(await findAlert(page, "Clínica de prova 001")).toBeVisible();
-  await signOut(page);
-  await expect(page).toHaveURL(/\/$/);
+  await leave(page);
 
   const held = await hold(page, "**/api/agents");
   const before = api.requests.length;
