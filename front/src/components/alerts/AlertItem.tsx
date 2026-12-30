@@ -9,6 +9,7 @@ import { Rich } from "@/components/ui/rich";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { say, text, why } from "@/domain/sentences";
 import type { Alert } from "@/domain/types";
+import { useDemoHref } from "@/workspace/WorkspaceContext";
 
 type AlertItemProps = {
   alert: Alert;
@@ -23,6 +24,7 @@ type AlertItemProps = {
 export function AlertItem({ alert, today, index, first, current, onOpen, onRecover }: AlertItemProps) {
   const { t, language } = useTranslation();
   const goClick = useGoClick();
+  const href = useDemoHref();
   const pending = alert.status === "pending";
   const [main, silence] = (pending ? say(alert) : [why(alert)]).map((s) => text(s, { t, today, language }));
   const to = `/dashboard/alerts/${encodeURIComponent(alert.id)}`;
@@ -41,7 +43,7 @@ export function AlertItem({ alert, today, index, first, current, onOpen, onRecov
       <Lead alert={alert} today={today} />
       <div>
         {first && <span className="tag">{t("ui.list.first")}</span>}
-        <Link className="nm" id={`c${alert.id}`} to={to} onClick={open}>
+        <Link className="nm" id={`c${alert.id}`} to={href(to)} onClick={open}>
           {alert.clinicName}
         </Link>
         <p>

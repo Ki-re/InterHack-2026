@@ -13,7 +13,7 @@ import { formatDay } from "@/domain/dates";
 import { isLate, lateness, text } from "@/domain/sentences";
 import type { Notice } from "@/domain/types";
 import { useGo } from "@/lib/navigate";
-import { useWorkspace } from "@/workspace/WorkspaceContext";
+import { useDemoHref, useWorkspace } from "@/workspace/WorkspaceContext";
 
 /** Notifications list (`/assistant`) and per-alert assistant conversation (`/assistant/:alertId`). */
 export function Assistant() {
@@ -33,6 +33,7 @@ export function Assistant() {
   const { t, language } = useTranslation();
   const go = useGo();
   const goClick = useGoClick();
+  const href = useDemoHref();
 
   const errorBox = (
     <StateBox
@@ -61,7 +62,7 @@ export function Assistant() {
       return (
         <div className="asc">
           <StateBox title={t("ui.state.alert_missing")} body={t("ui.state.alert_missing_body")}>
-            <Link className="btn pri" to="/assistant" onClick={goClick("/assistant")}>
+            <Link className="btn pri" to={href("/assistant")} onClick={goClick("/assistant")}>
               <Icon name="back" />
               {t("notification.title")}
             </Link>
@@ -75,7 +76,7 @@ export function Assistant() {
 
     return (
       <div className="asc">
-        <Link className="btn quiet back" to="/assistant" onClick={goClick("/assistant")}>
+        <Link className="btn quiet back" to={href("/assistant")} onClick={goClick("/assistant")}>
           <Icon name="back" />
           {t("notification.title")}
         </Link>
@@ -93,7 +94,7 @@ export function Assistant() {
           </div>
           <div style={{ display: "flex", gap: 4 }}>
             <MuteButton id="amute" />
-            <Link className="btn" to={alertPath} onClick={goClick(alertPath)}>
+            <Link className="btn" to={href(alertPath)} onClick={goClick(alertPath)}>
               {t("ui.assist.view_alert")}
             </Link>
           </div>
@@ -122,7 +123,7 @@ export function Assistant() {
 
   return (
     <div className="asl">
-      <Link className="btn quiet back" to="/dashboard" onClick={goClick("/dashboard")}>
+      <Link className="btn quiet back" to={href("/dashboard")} onClick={goClick("/dashboard")}>
         <Icon name="back" />
         {t("app.alerts")}
       </Link>

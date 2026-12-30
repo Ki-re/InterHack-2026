@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useRef, type MouseEvent } from "react";
 import { useLocation } from "react-router-dom";
 
-import { useAuth } from "@/auth/auth-context";
 import { Hero } from "@/components/landing/Hero";
 import { HowItWorks } from "@/components/landing/HowItWorks";
 import { LandingHeader } from "@/components/landing/LandingHeader";
@@ -17,7 +16,6 @@ import { useGo } from "@/lib/navigate";
 /** Four-section landing layout for `/` and `/demo`, keeping the chooser outside the inert page host (D512-551). */
 export function Landing() {
   const { t, language } = useTranslation();
-  const { user } = useAuth();
   const { pathname } = useLocation();
   const go = useGo();
   const today = useMemo(() => demoToday(), []);
@@ -36,19 +34,13 @@ export function Landing() {
   }, []);
 
   const { active, scrollToSection } = useSections(onArriveSection2);
-  const enterDestination =
-    user?.role === "regional_manager" ? "/regional-dashboard" : user ? "/dashboard" : "/demo";
 
   const onEnterDemo = useCallback(
     (event: MouseEvent<HTMLButtonElement>) => {
-      if (user) {
-        go(enterDestination);
-        return;
-      }
       openerRef.current = event.currentTarget;
       go("/demo");
     },
-    [enterDestination, go, user],
+    [go],
   );
 
   const closeChooser = useCallback(() => {

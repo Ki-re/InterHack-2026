@@ -6,6 +6,7 @@ import { LanguageSwitcher } from "@/components/ui/language-switcher";
 import { Logo } from "@/components/ui/logo";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { useGo } from "@/lib/navigate";
+import { useDemoHref } from "@/workspace/WorkspaceContext";
 
 /** A click handler for the shell's links: they move through `go()`, as every screen change does. */
 export function useGoClick() {
@@ -25,13 +26,14 @@ export function useGoClick() {
 export function Bell({ unread }: { unread: number }) {
   const { t } = useTranslation();
   const goClick = useGoClick();
+  const href = useDemoHref();
   const count = t(unread === 1 ? "ui.shell.unread_one" : "ui.shell.unread");
 
   return (
     <Link
       className="btn"
       id="bell"
-      to="/assistant"
+      to={href("/assistant")}
       onClick={goClick("/assistant")}
       aria-label={`${t("notification.bell_aria")}, ${unread} ${count}`}
     >
@@ -50,10 +52,11 @@ type HeaderProps = { home: string; label: string; bell?: ReactNode; inert?: bool
 
 export function Header({ home, label, bell, inert }: HeaderProps) {
   const goClick = useGoClick();
+  const href = useDemoHref();
 
   return (
     <header className="hd" inert={inert}>
-      <Logo to={home} onClick={goClick(home)} />
+      <Logo to={href(home)} onClick={goClick(home)} />
       {label && <span className="role">{label}</span>}
       <span className="sp" />
       <LanguageSwitcher />

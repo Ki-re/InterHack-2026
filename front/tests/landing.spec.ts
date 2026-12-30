@@ -571,31 +571,52 @@ test("chooser enters delegate (4/6/13/1) and regional demos, resets on Back to /
   expect(otherOutside).toEqual([]);
 });
 
-test("signed-in visitor clicking landing CTA goes straight to their dashboard instead of chooser", async ({
+test("signed-in visitor clicking any landing demo CTA opens chooser, demo uses zero API, and login returns to trial session", async ({
   page,
   baseURL,
 }) => {
-  await mockApi(page, baseURL!);
-  await seedSession(page, "sales_delegate");
-  await page.goto("/");
+  const api = await mockApi(page, baseURL!);
 
-  await page.locator("#hroles").click();
-  await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.locator("#roles")).toHaveCount(0);
+  for (const [role, expectedHome] of [
+    ["sales_delegate", /\/dashboard$/],
+    ["regional_manager", /\/regional-dashboard$/],
+  ] as const) {
+    await page.goto("/");
+    await page.evaluate(
+      ([key, value]) => localStorage.setItem(key, value),
+      [
+        SESSION_KEY,
+        JSON.stringify({
+          token: "mock-token-1",
+          user: { id: `${role}-1`, name: "Test", email: "prova@example.test", role },
+        }),
+      ] as const,
+    );
 
-  // Switch to regional manager session
-  await page.evaluate((key) => {
-    const raw = localStorage.getItem(key);
-    if (!raw) throw new Error("Missing seeded session");
-    const parsed = JSON.parse(raw);
-    parsed.user.role = "regional_manager";
-    localStorage.setItem(key, JSON.stringify(parsed));
-  }, SESSION_KEY);
-  await page.goto("/");
+    for (const cta of ["#hroles", "#sroles", "#eroles"] as const) {
+      await page.goto("/");
+      await page.locator(cta).scrollIntoViewIfNeeded();
+      await page.locator(cta).click();
+      await expect(page).toHaveURL(/\/demo$/);
+      await expect(page.locator("#roles")).toHaveClass(/\bopen\b/);
+    }
 
-  await page.locator("#eroles").scrollIntoViewIfNeeded();
-  await page.locator("#eroles").click();
-  await expect(page).toHaveURL(/\/regional-dashboard$/);
+    const beforeApi = api.requests.length;
+    await page.locator("#ro0").click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page.locator(".demo")).toContainText("Mode demo:");
+    expect(api.requests.slice(beforeApi)).toEqual([]);
+
+    await page.locator(".demo button").click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.locator("#roles")).not.toHaveClass(/\bopen\b/);
+    expect(await page.evaluate((key) => localStorage.getItem(key), SESSION_KEY)).not.toBeNull();
+
+    // /login still returns straight to the saved trial session
+    await page.goto("/login");
+    await expect(page).toHaveURL(expectedHome);
+    await page.evaluate(() => localStorage.clear());
+  }
 });
 
 for (const [width, height] of [

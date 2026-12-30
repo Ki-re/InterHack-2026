@@ -9,7 +9,35 @@ const KEY = "keepinibsa.demo";
 let current = stored();
 const listeners = new Set<() => void>();
 
+function readUrlDemo(): DemoRole | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("demo")) return null;
+    const raw = url.searchParams.get("demo");
+    url.searchParams.delete("demo");
+    const search = url.searchParams.toString();
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${url.pathname}${search ? `?${search}` : ""}${url.hash}`,
+    );
+    return raw === "delegate" || raw === "regional" ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
 function stored(): DemoRole | null {
+  const fromUrl = readUrlDemo();
+  if (fromUrl) {
+    try {
+      sessionStorage.setItem(KEY, fromUrl);
+    } catch {
+      // blocked: `current` keeps it
+    }
+    return fromUrl;
+  }
   try {
     const value = sessionStorage.getItem(KEY);
     return value === "delegate" || value === "regional" ? value : null;

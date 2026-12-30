@@ -32,6 +32,8 @@ const REGIONAL_PARAMS: Record<string, ReadonlySet<string>> = {
   delegate: new Set(Array.from({ length: 18 }, (_, i) => String(i))),
 };
 
+const DEMO_VALUES = new Set(["delegate", "regional"]);
+
 function allowedBuiltImages(): Set<string> {
   const allowed = new Set<string>();
   const pubDir = join(process.cwd(), "public");
@@ -58,12 +60,24 @@ async function watch(page: Page, baseURL: string) {
   const builtImages = allowedBuiltImages();
   const isStatic = (url: string, method: string, type: string) => {
     const parsed = new URL(url);
+    const params = [...parsed.searchParams.entries()];
+    const demoOnly = params.filter(([key]) => key !== "demo");
+    const validDemo =
+      !parsed.searchParams.has("demo") ||
+      (params.filter(([key]) => key === "demo").length === 1 && DEMO_VALUES.has(parsed.searchParams.get("demo")!));
     const allowedRegionalDoc =
       type === "document" &&
       parsed.pathname.startsWith("/regional-dashboard") &&
-      [...parsed.searchParams.entries()].every(
-        ([key, value]) => key in REGIONAL_PARAMS && REGIONAL_PARAMS[key].has(value),
-      );
+      validDemo &&
+      demoOnly.every(([key, value]) => key in REGIONAL_PARAMS && REGIONAL_PARAMS[key].has(value));
+    const allowedDemoDoc =
+      type === "document" &&
+      (parsed.pathname.startsWith("/dashboard") ||
+        parsed.pathname.startsWith("/assistant") ||
+        parsed.pathname.startsWith("/regional-dashboard")) &&
+      parsed.searchParams.has("demo") &&
+      validDemo &&
+      demoOnly.length === 0;
     const allowedImage =
       type !== "image" ||
       (builtImages.size > 0
@@ -71,7 +85,7 @@ async function watch(page: Page, baseURL: string) {
         : /^\/(?:assets\/)?[^/]+\.(?:png|jpe?g|webp|svg|ico)$/i.test(parsed.pathname));
     return (
       parsed.origin === origin &&
-      (parsed.search === "" || allowedRegionalDoc) &&
+      (parsed.search === "" || allowedDemoDoc || allowedRegionalDoc) &&
       !parsed.pathname.startsWith("/api/") &&
       method === "GET" &&
       statics.includes(type) &&
@@ -525,4 +539,129 @@ test("two independent demo contexts do not share state", async ({ browser, baseU
     await ctxA.close();
     await ctxB.close();
   }
+});
+
+test("every demo link carries demo param for new tabs across no-session and saved sessions while normal click stays clean and bogus demo param is ignored", async ({
+  page,
+  baseURL,
+}) => {
+  for (const savedRole of [null, "sales_delegate", "regional_manager"] as const) {
+    const sent = await watch(page, baseURL!);
+    if (savedRole) {
+      await page.goto("/");
+      await seedSession(page, savedRole);
+    }
+
+    // 1. Delegate demo inner links
+    await enter(page, "delegate");
+    await expect(page.locator(".logo")).toHaveAttribute("href", "/dashboard?demo=delegate");
+    await expect(page.locator("#bell")).toHaveAttribute("href", "/assistant?demo=delegate");
+    await expect(page.locator("#c1")).toHaveAttribute("href", "/dashboard/alerts/1?demo=delegate");
+
+    // Normal click keeps clean URL without ?demo=
+    await page.locator("#c1").click();
+    await expect(page).toHaveURL(/\/dashboard\/alerts\/1$/);
+    await expect(page.locator(".det .back")).toHaveAttribute("href", "/dashboard?demo=delegate");
+
+    await page.locator("#bell").click();
+    await expect(page).toHaveURL(/\/assistant$/);
+    await expect(page.locator(".asl .back")).toHaveAttribute("href", "/dashboard?demo=delegate");
+    await page.locator(".nl button").first().click();
+    await expect(page).toHaveURL(/\/assistant\/[^/]+$/);
+    await expect(page.locator(".asc .back")).toHaveAttribute("href", "/assistant?demo=delegate");
+    const viewAlertHref = await page.locator(".asc .chh a.btn").getAttribute("href");
+    expect(viewAlertHref).toMatch(/^\/dashboard\/alerts\/[^?]+\?demo=delegate$/);
+
+    // New tab opened via Ctrl+click keeps demo active, strips ?demo= with replaceState, and makes zero API calls
+    for (const [selector, urlPattern] of [
+      [".asc .chh a.btn", /\/dashboard\/alerts\/[^?]+$/],
+      [".asc .back", /\/assistant$/],
+      [".logo", /\/dashboard$/],
+    ] as const) {
+      const popupPromise = page.context().waitForEvent("page");
+      await page.locator(selector).click({ modifiers: ["Control"] });
+      const tab = await popupPromise;
+      await expect(tab).toHaveURL(urlPattern);
+      await expect(tab.locator(".demo")).toContainText(LABEL);
+      expect(await tab.evaluate(() => new URLSearchParams(location.search).has("demo"))).toBe(false);
+      await tab.close();
+    }
+
+    // Also test alert link & bell link in new tabs from /dashboard
+    await page.goto("/dashboard");
+    for (const [selector, urlPattern] of [
+      ["#c1", /\/dashboard\/alerts\/1$/],
+      ["#bell", /\/assistant$/],
+    ] as const) {
+      const popupPromise = page.context().waitForEvent("page");
+      await page.locator(selector).click({ modifiers: ["Control"] });
+      const tab = await popupPromise;
+      await expect(tab).toHaveURL(urlPattern);
+      await expect(tab.locator(".demo")).toContainText(LABEL);
+      await tab.close();
+    }
+
+    await leave(page);
+
+    // 2. Regional demo inner links including level query parameters
+    await enter(page, "regional");
+    await page.locator(".rl button", { hasText: "Sud" }).click();
+    await expect(page).toHaveURL(/\/regional-dashboard\?region=south$/);
+    await expect(page.locator(".logo")).toHaveAttribute("href", "/regional-dashboard?demo=regional");
+    await expect(page.locator("#vw-table")).toHaveAttribute("href", "/regional-dashboard/table?region=south&demo=regional");
+    await expect(page.locator("#vw-clinics")).toHaveAttribute("href", "/regional-dashboard/clinics?region=south&demo=regional");
+
+    // Normal click keeps clean URL without ?demo=
+    await page.locator("#vw-table").click();
+    await expect(page).toHaveURL(/\/regional-dashboard\/table\?region=south$/);
+    await expect(page.locator("#vw-map")).toHaveAttribute("href", "/regional-dashboard?region=south&demo=regional");
+
+    // New tab via Ctrl+click preserves ?region=south, strips demo=regional, runs demo with 0 API calls
+    const regTabPromise = page.context().waitForEvent("page");
+    await page.locator("#vw-clinics").click({ modifiers: ["Control"] });
+    const regTab = await regTabPromise;
+    await expect(regTab).toHaveURL(/\/regional-dashboard\/clinics\?region=south$/);
+    await expect(regTab.locator(".demo")).toContainText(LABEL);
+    expect(await regTab.evaluate(() => new URLSearchParams(location.search).get("demo"))).toBeNull();
+    await regTab.close();
+
+    await leave(page);
+    await page.evaluate(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+    });
+    expect(sent).toEqual([]);
+  }
+});
+
+test("invalid ?demo= parameter is ignored and stripped before first render", async ({ page, baseURL }) => {
+  const api = await mockApi(page, baseURL!);
+  await page.goto("/dashboard?demo=bogus");
+  await expect(page).toHaveURL(/\/demo$/);
+  expect(await page.evaluate(() => sessionStorage.getItem("keepinibsa.demo"))).toBeNull();
+  expect(api.requests).toEqual([]);
+});
+
+test("a demo alert of the second delegate survives a reload on detail and assistant, while unknown id still says missing", async ({
+  page,
+  baseURL,
+}) => {
+  const sent = await watch(page, baseURL!);
+  await enter(page, "delegate");
+
+  // Reload directly on second delegate's alert 100 detail and assistant pages
+  await page.goto("/dashboard/alerts/100");
+  await expect(page.locator(".who1 .nm")).not.toHaveCount(0);
+  await page.reload();
+  await expect(page.locator(".who1 .nm")).toBeVisible();
+  await expect(page.locator(".hd .role")).not.toHaveText("Delegat Catalunya 1");
+
+  await page.goto("/assistant/100");
+  await expect(page.locator("#ch2")).toBeVisible();
+  await page.reload();
+  await expect(page.locator("#ch2")).toBeVisible();
+
+  await page.goto("/dashboard/alerts/999999");
+  await expect(page.locator(".state h2")).toHaveText("Aquesta alerta no existeix");
+  expect(sent).toEqual([]);
 });

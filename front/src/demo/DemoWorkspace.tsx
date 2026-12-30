@@ -1,5 +1,6 @@
 // The demo's workspace: generated data, memory only.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { matchPath, useLocation } from "react-router-dom";
 
 import { useTranslation } from "@/contexts/LanguageContext";
 import type { Alert, Notice } from "@/domain/types";
@@ -23,7 +24,14 @@ export function DemoWorkspace({ area, children }: { area: Workspace["role"]; chi
   const org = useMemo(() => demoOrg(t), [language]);
   const base = useMemo(() => demoAlerts(t), [language]);
   const { alerts, ...actions } = useMemoryActions(base, overdue, () => 0);
-  const [delegateId, chooseDelegate] = useState("0");
+  const { pathname } = useLocation();
+  const [delegateId, chooseDelegate] = useState(() => {
+    const match =
+      matchPath("/dashboard/alerts/:alertId", pathname) ??
+      matchPath("/assistant/:alertId", pathname);
+    const alertId = match?.params.alertId;
+    return (alertId && base.find((a) => a.id === alertId)?.delegateId) ?? "0";
+  });
   const [read, setRead] = useState<ReadonlySet<string>>(new Set());
 
   // Notice ids repeat from one delegate to the next.

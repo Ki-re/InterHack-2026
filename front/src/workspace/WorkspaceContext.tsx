@@ -60,6 +60,22 @@ export function useWorkspace(): Workspace {
   return workspace;
 }
 
+/** Appends `demo=delegate|regional` to link hrefs inside demo mode while keeping normal clicks clean. */
+export function demoHref(to: string, mode: Workspace["mode"], role: Workspace["role"]): string {
+  if (mode !== "demo") return to;
+  const [base, hash = ""] = to.split("#");
+  const [path, query = ""] = base.split("?");
+  const params = new URLSearchParams(query);
+  params.set("demo", role);
+  const next = `${path}?${params.toString()}`;
+  return hash ? `${next}#${hash}` : next;
+}
+
+export function useDemoHref(): (to: string) => string {
+  const workspace = useContext(WorkspaceContext);
+  return (to: string) => (workspace ? demoHref(to, workspace.mode, workspace.role) : to);
+}
+
 export type Change = Pick<Alert, "status" | "history">;
 
 /** `reopenedOverdue`: whether a handled alert that is pending again is overdue. */
