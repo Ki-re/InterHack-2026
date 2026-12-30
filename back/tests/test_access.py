@@ -110,6 +110,14 @@ def test_delegate_marks_only_their_own(db_client, sign_in, url):
     assert read_at() is None
 
 
+def test_delegate_cannot_reach_another_notice_by_its_id(db_client, sign_in):
+    delegate, manager = sign_in(DELEGATE), sign_in(MANAGER)
+    url = "/notifications/2/read?agent_id=1"  # own agent_id, a notice of delegate 2
+    assert status_of(db_client, "PATCH", url, delegate) == 404
+    (notice,) = db_client.get("/notifications?agent_id=2", headers=manager).json()
+    assert (notice["id"], notice["read_at"]) == (2, None)
+
+
 @pytest.mark.parametrize("url", PATCHES)
 def test_manager_marks_nothing(db_client, sign_in, url):
     manager = sign_in(MANAGER)
