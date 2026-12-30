@@ -92,6 +92,11 @@ export function AlertList() {
   const empty = state === "ready" && (delegateId === newDelegate?.id || alerts.length === 0);
   const bad = loading || errored || empty;
   const otherDelegate = org.delegates.find((d) => d.id !== delegateId);
+  const seeOtherButton = otherDelegate && (
+    <Button type="button" variant="secondary" onClick={() => seeDelegate(otherDelegate.id)}>
+      {`${t("ui.list.see")} ${otherDelegate.name}`}
+    </Button>
+  );
 
   function narrow(next: Filter) {
     endEntrance();
@@ -188,14 +193,12 @@ export function AlertList() {
             title={t("ui.list.error")}
             body={`${t("ui.state.check_connection")} ${t("ui.list.error_safe")}`}
             onRetry={retry}
-          />
+          >
+            {seeOtherButton}
+          </StateBox>
         ) : empty ? (
           <StateBox title={t("ui.list.empty_title")} body={t("ui.list.empty_body")}>
-            {otherDelegate && (
-              <Button type="button" variant="secondary" onClick={() => seeDelegate(otherDelegate.id)}>
-                {`${t("ui.list.see")} ${otherDelegate.name}`}
-              </Button>
-            )}
+            {seeOtherButton}
           </StateBox>
         ) : (
           <>

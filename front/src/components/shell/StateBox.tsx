@@ -10,17 +10,28 @@ type StateBoxProps = { title: string; body: string; onRetry?: () => void; childr
 export function StateBox({ title, body, onRetry, children }: StateBoxProps) {
   const { t } = useTranslation();
 
+  const retryButton = onRetry && (
+    <Button type="button" onClick={onRetry}>
+      <Icon name="retry" />
+      {t("regional_dashboard.actions.retry")}
+    </Button>
+  );
+
   return (
     <div className="state" role="status">
       <h2>{title}</h2>
       <p>{body}</p>
-      {onRetry && (
-        <Button type="button" onClick={onRetry}>
-          <Icon name="retry" />
-          {t("regional_dashboard.actions.retry")}
-        </Button>
+      {retryButton && children ? (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+          {retryButton}
+          {children}
+        </div>
+      ) : (
+        <>
+          {retryButton}
+          {children}
+        </>
       )}
-      {children}
     </div>
   );
 }

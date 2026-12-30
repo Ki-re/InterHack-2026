@@ -563,3 +563,30 @@ test("signed-in delegate with no alerts shows empty state with no old rows and b
   await expect(counts(page)).toHaveText(["26", "54", "1", "1"]);
   await expect(rows(page).first()).toBeVisible();
 });
+
+test("signed-in error on one delegate offers button to another delegate beside Retry and persists choice across reload", async ({
+  page,
+  baseURL,
+}) => {
+  await mockApi(page, baseURL!);
+  await page.route(
+    (url) => url.pathname === "/api/alerts" && url.searchParams.get("agent_id") === "2",
+    (route) => route.fulfill({ status: 500, json: { detail: "fail" } }),
+  );
+  await openPreview(page);
+  await expect(counts(page)).toHaveText(["26", "54", "1", "1"]);
+
+  await page.locator("#flt").click();
+  await page.locator("#del").selectOption("2");
+  await expect(page.locator(".state h2")).toHaveText("No s’han pogut carregar les alertes");
+  await expect(page.locator(".state button", { hasText: "Reintentar" })).toBeVisible();
+  const seeOther = page.locator(".state button", { hasText: "Veure el Delegat de prova 1" });
+  await expect(seeOther).toBeVisible();
+
+  await page.reload();
+  await expect(page.locator(".state button", { hasText: "Veure el Delegat de prova 1" })).toBeVisible();
+  await seeOther.click();
+  await expect(counts(page)).toHaveText(["26", "54", "1", "1"]);
+  await page.reload();
+  await expect(counts(page)).toHaveText(["26", "54", "1", "1"]);
+});
