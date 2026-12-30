@@ -316,6 +316,7 @@ test("3.7 html.mor and unique late morph back by back link, header logo, and bro
   await page.locator("#c1").click();
   await expect(page).toHaveURL(/\/dashboard\/alerts\/1$/);
   await checkSingleLate();
+  await expect.poll(() => moving(page)).toBe(0);
   await resetRec(page);
   await page.locator("main .back").click();
   await expect(page).toHaveURL(/\/dashboard$/);
