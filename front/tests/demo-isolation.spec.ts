@@ -18,7 +18,7 @@ async function enter(page: Page, role: Demo) {
 /** Leaves and waits for the landing page: the address changes before the page does. */
 async function leave(page: Page) {
   await page.getByRole("button", { name: /Sortir de la demo/ }).click();
-  await expect(page.getByRole("heading", { level: 1, name: /KeepInibsa/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Cada clínica compra amb un ritme\./ })).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
 }
 
@@ -184,7 +184,7 @@ test("a stored session is untouched after entering and leaving the demo", async 
 
   // signing out of the old screens ends on the landing page, not on the demo's
   await signOut(page);
-  await expect(page.getByRole("heading", { level: 1, name: /KeepInibsa/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Cada clínica compra amb un ritme\./ })).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
 });
 

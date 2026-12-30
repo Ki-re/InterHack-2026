@@ -87,7 +87,7 @@ test("Back and Forward work and set the direction, without a transition under re
 
   await page.evaluate(endEntrance);
   await expect(app(page)).not.toHaveAttribute("data-enter");
-  await page.locator("header").getByRole("button").last().click();
+  await visit(page, "/login");
   await expect(page).toHaveURL(/\/login$/);
   await expect(app(page)).toHaveAttribute("data-enter", "");
 

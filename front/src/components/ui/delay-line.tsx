@@ -63,28 +63,63 @@ export function DelayLine({ segments, points, className, ariaLabel, wide = 0 }: 
  * Keeps the first stretch at least ~38% of the total so its labels do not collide at 360 px
  * when a signed-in delay is hundreds of days.
  */
-export function lateLine(alert: Alert, speaker: Speaker): DelayLineProps | null {
-  const { lastOrder, expected, cadence } = alert;
+export function lateLine(
+  alert: Alert,
+  speaker: Speaker,
+  options?: { prev?: number; className?: string },
+): DelayLineProps | null {
+  const { lastOrder, expected, cadence, orders } = alert;
   if (lastOrder === null || expected === null || !isLate(alert)) return null;
 
   const { t, today, language } = speaker;
+  const prev = options?.prev ?? 0;
+  const extraClass = options?.className;
+  const isHero = extraClass === "hero";
   const late = -expected;
   const interval = expected - lastOrder;
-  const firstLength = Math.max(interval, Math.ceil(late * 0.6));
+  const firstLength = prev > 0 ? (cadence ?? interval) : Math.max(interval, Math.ceil(late * 0.6));
   const totalDays = -lastOrder;
   const ratio = totalDays > 0 ? late / totalDays : 1;
 
-  const firstLabel =
+  const fmt = (day: number) => {
+    const formatted = formatDay(today, day, language);
+    return prev > 0 ? formatted.replace(/ (de |d[’'])(?=\S{3})/i, " ") : formatted;
+  };
+  const daysText = (days: number) => `${days} ${t(days === 1 ? "ui.unit.day" : "ui.unit.days")}`;
+
+  const history = prev > 0 ? (orders ?? [lastOrder]).slice(0, prev + 1).reverse() : [lastOrder];
+  const prevSegments: Segment[] = history.slice(1).map((day, index) => ({
+    length: day - history[index],
+    label: daysText(day - history[index]),
+  }));
+
+  const cadenceLabel =
     cadence !== undefined ? (
-      <>
-        {`${cadence} ${t(cadence === 1 ? "ui.unit.day" : "ui.unit.days")}`}
-        <span className="rh">{t("ui.line.usual_suffix")}</span>
-      </>
+      prev > 0 ? (
+        daysText(cadence)
+      ) : (
+        <>
+          {daysText(cadence)}
+          <span className="rh">{t("ui.line.usual_suffix")}</span>
+        </>
+      )
     ) : (
       t("ui.real.model_interval_label")
     );
 
   const lateText = text(lateness(alert)!, speaker);
+  const lateWords = lateText.split(" ");
+  const lateLabel: ReactNode =
+    isHero && lateWords.length > 2 ? (
+      <>
+        {lateWords.slice(0, 2).join(" ")}
+        <br />
+        {lateWords.slice(2).join(" ")}
+      </>
+    ) : (
+      lateText
+    );
+
   const ariaLabel = text(
     {
       key: "ui.line.aria",
@@ -99,13 +134,19 @@ export function lateLine(alert: Alert, speaker: Speaker): DelayLineProps | null 
     speaker,
   );
 
+  const prevPoints: Point[] = history
+    .slice(0, -1)
+    .map((day) => ({ title: t("ui.line.order"), text: fmt(day) }));
+
   return {
     segments: [
-      { length: firstLength, label: firstLabel },
-      { length: late, label: lateText, className: "r" },
+      ...prevSegments,
+      { length: firstLength, label: cadenceLabel },
+      { length: late, label: lateLabel, className: "r" },
     ],
     points: [
-      { title: t("ui.line.last"), text: formatDay(today, lastOrder, language) },
+      ...prevPoints,
+      { title: t("ui.line.last"), text: fmt(lastOrder) },
       {
         title: (
           <>
@@ -113,12 +154,18 @@ export function lateLine(alert: Alert, speaker: Speaker): DelayLineProps | null 
             <span className="s-m">{t("ui.line.expected_short")}</span>
           </>
         ),
-        text: formatDay(today, expected, language),
+        text: fmt(expected),
         className: "x",
       },
-      { title: t("ui.line.today"), text: formatDay(today, 0, language) },
+      { title: t("ui.line.today"), text: fmt(0) },
     ],
-    className: cn(ratio < 0.36 && "tight", ratio > 0.45 && "room"),
+    wide: prev > 1 ? 1 : 0,
+    className: cn(
+      extraClass,
+      prev > 0 && "multi",
+      !isHero && ratio < 0.36 && "tight",
+      !isHero && ratio > 0.45 && "room",
+    ),
     ariaLabel,
   };
 }

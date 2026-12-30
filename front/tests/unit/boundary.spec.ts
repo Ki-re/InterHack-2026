@@ -96,6 +96,8 @@ const DEMO_IMPORTS = [
   "components/alert/ActionForm.tsx > demo/assistant.ts",
   "components/assistant/Chat.tsx > demo/assistant.ts",
   "pages/DemoStub.tsx > demo/session.ts",
+  "pages/Landing.tsx > demo/alerts.ts",
+  "pages/Landing.tsx > demo/org.ts",
   "pages/Login.tsx > demo/session.ts",
 ];
 
