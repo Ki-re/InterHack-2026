@@ -255,39 +255,67 @@ test("signing out removes its own stored session only", async ({ page, baseURL }
   expect(await stored(page)).toBe(newer);
 });
 
-test("the stored session is gone at the click on exit, before the page changes", async ({ page, baseURL }) => {
-  await mockApi(page, baseURL!);
-  await signIn(page, "sales_delegate");
-  // read in the same task as the click: React and the router have not moved yet
-  const kept = await page.getByRole("button", { name: /Sortir/ }).evaluate((button: HTMLElement, key) => {
-    button.click();
-    return localStorage.getItem(key);
-  }, SESSION_KEY);
-  expect(kept).toBeNull();
-  await expect(page).toHaveURL(/\/$/);
-});
+for (const blocked of [false, true]) {
+  test(`the session is gone at the click on exit, before the page changes${blocked ? ", without storage" : ""}`, async ({
+    page,
+    baseURL,
+  }) => {
+    const api = await mockApi(page, baseURL!);
+    if (blocked) {
+      await page.addInitScript(() => {
+        const refuse = () => { throw new DOMException("blocked", "SecurityError"); };
+        Object.defineProperty(window, "localStorage", { get: refuse });
+      });
+    }
+    await page.clock.install();
+    await signIn(page, "sales_delegate");
+    await expect(await findAlert(page, "Clínica de prova 001")).toBeVisible();
+    // the page change is asked for and never comes
+    await page.evaluate(() => {
+      history.pushState = () => {};
+      document.startViewTransition = (() => {
+        const never = new Promise<void>(() => {});
+        return { ready: never, finished: never, updateCallbackDone: never, skipTransition() {} };
+      }) as unknown as typeof document.startViewTransition;
+    });
+    const before = api.requests.length;
+    await signOut(page);
+    if (!blocked) expect(await stored(page)).toBeNull();
+    await page.clock.fastForward(61_000); // the notices are asked for again every minute
+    await page.waitForTimeout(300);
+    expect(api.requests.slice(before).filter((r) => r.headers.authorization)).toEqual([]);
+  });
+}
 
-test("a sign-in answered after another tab signed in does not replace that session", async ({
-  page,
-  context,
-  baseURL,
-}) => {
-  const api = await mockApi(page, baseURL!);
-  const held = await hold(page, "**/api/auth/login");
-  await page.goto("/login");
-  await fillLogin(page, account("sales_delegate", 1).email);
-  await expect.poll(() => held.length).toBe(1);
+for (const [name, after] of [
+  ["signed in", null],
+  ["signed in and out", (other: Page) => leave(other)],
+] as const) {
+  test(`a sign-in answered after another tab ${name} is not taken`, async ({ page, context, baseURL }) => {
+    const api = await mockApi(page, baseURL!);
+    const held = await hold(page, "**/api/auth/login");
+    await page.goto("/login");
+    await fillLogin(page, account("sales_delegate").email);
+    await expect.poll(() => held.length).toBe(1);
 
-  const other = await context.newPage();
-  await other.goto("/login");
-  await fillLogin(other, account("sales_delegate", 2).email);
-  await expect(other.locator(".hd .role")).toHaveText("Delegat de prova 2");
-  await held[0].fallback();
+    const other = await context.newPage();
+    await other.goto("/login");
+    await fillLogin(other, account("regional_manager").email);
+    await expect(other).toHaveURL(/\/regional-dashboard$/);
+    await expect(bar(other)).toContainText("Sessió iniciada");
+    await after?.(other);
+    await held[0].fallback();
 
-  for (const tab of [page, other]) await expect(tab.locator(".hd .role")).toHaveText("Delegat de prova 2");
-  expect(api.tokens).toHaveLength(2);
-  expect(await storedToken(page)).toBe(api.tokens[0]);
-});
+    await expect(page.getByRole("alert")).toHaveText(/en una altra pestanya/);
+    await expect(page).toHaveURL(/\/login$/);
+    expect(await storedToken(page)).toBe(after ? undefined : api.tokens[0]);
+    if (!after) await expect(bar(other)).toContainText("Sessió iniciada");
+
+    await page.unroute("**/api/auth/login");
+    await page.locator('button[type="submit"]').click(); // the visitor may still choose to
+    await expect(page.locator(".hd .role")).toHaveText("Delegat de prova 1");
+  });
+}
 
 test("a password of spaces is sent as typed; an empty one is not sent", async ({ page, baseURL }) => {
   await mockApi(page, baseURL!);
@@ -308,9 +336,10 @@ test("a password of spaces is sent as typed; an empty one is not sent", async ({
 test("the mock takes a token only to the letter", async ({ page, baseURL }) => {
   await mockApi(page, baseURL!);
   await page.goto("/login");
-  const ask = (token: string) =>
-    page.evaluate((t) => fetch("/api/agents", { headers: { Authorization: `Bearer ${t}` } }).then((r) => r.status), token);
+  const ask = (token: string, scheme = "Bearer ") =>
+    page.evaluate((header) => fetch("/api/agents", { headers: { Authorization: header } }).then((r) => r.status), scheme + token);
   expect(await ask("test.sales_delegate.1.seeded")).toBe(200);
+  expect(await ask("test.sales_delegate.1.seeded", "")).toBe(401);
   expect(await ask("test.sales_delegate.1.")).toBe(401);
   expect(await ask("test.sales_delegate.1.another")).toBe(401);
 });

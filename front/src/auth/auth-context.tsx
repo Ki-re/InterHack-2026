@@ -1,6 +1,6 @@
 // Who is signed in. No network code here: main.tsx passes the sign-in call in.
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { withStorage } from "@/lib/storage";
 
@@ -32,7 +32,7 @@ export type Session = {
 export type SignIn = (credentials: AuthCredentials, signal: AbortSignal) => Promise<Session>;
 
 export class SignInError extends Error {
-  constructor(readonly kind: "credentials" | "busy" | "unreachable") {
+  constructor(readonly kind: "credentials" | "busy" | "superseded" | "unreachable") {
     super(kind);
   }
 }
@@ -87,8 +87,11 @@ function removeStoredSession(token: string | null) {
   if (token && storedToken() === token) withStorage(() => localStorage.removeItem(STORAGE_KEY));
 }
 
-/** Signing out starts here, at the click: the page may close before its screens are gone. */
-export const forgetStoredSession = () => removeStoredSession(authToken());
+/** Signing out starts here, at the click: no request and no reload uses the session while its screens leave. */
+export function startSignOut() {
+  removeStoredSession(authToken());
+  setAuthToken(null);
+}
 
 export const hasStoredSession = () => readStoredSession() !== null;
 
@@ -101,6 +104,8 @@ export function AuthProvider({ signIn, children }: { signIn: SignIn; children: R
     return stored;
   });
   const [expired, setExpired] = useState(false);
+  /** How often another tab signed in or out. */
+  const elsewhere = useRef(0);
 
   /** Nothing of one account may reach the next: the cache goes before the screens change. */
   const replaceSession = useCallback(
@@ -125,6 +130,7 @@ export function AuthProvider({ signIn, children }: { signIn: SignIn; children: R
     // another tab signed out or in
     const onStorage = (event: StorageEvent) => {
       if (event.key !== null && event.key !== STORAGE_KEY) return;
+      elsewhere.current += 1;
       const token = authToken();
       if (token && storedToken() !== token) end();
     };
@@ -134,15 +140,15 @@ export function AuthProvider({ signIn, children }: { signIn: SignIn; children: R
 
   const login = useCallback(
     async (credentials: AuthCredentials, signal: AbortSignal) => {
-      const before = storedToken();
-      const answer = await signIn(credentials, signal);
+      const before = [elsewhere.current, storedToken()].join();
+      const next = await signIn(credentials, signal);
       signal.throwIfAborted();
-      // Another tab signed in while this answer was on its way: all tabs keep that session.
-      const stored = readStoredSession();
-      const next = stored && stored.token !== before ? stored : answer;
+      // Another tab signed in or out while this answer was on its way: what happened there is newer.
+      // Both are compared, as the event of the other tab may still be on its way.
+      if ([elsewhere.current, storedToken()].join() !== before) throw new SignInError("superseded");
       replaceSession(next);
       setExpired(false);
-      if (next === answer) withStorage(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(next)));
+      withStorage(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(next)));
       return next.user;
     },
     [signIn, replaceSession],

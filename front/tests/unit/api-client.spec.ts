@@ -49,7 +49,7 @@ test("the cross-origin development API gets the bearer, except on sign-in", asyn
 
 test("another address gets no bearer", async () => {
   expect(
-    await sentTo("http://other.example.test/agents", "http://localhost:8000.example.test/agents", "http://localhost:8001/agents"),
+    await sentTo("http://other.example.test/agents", "http://localhost.example.test:8000/agents", "http://localhost:8001/agents"),
   ).toEqual([null, null, null]);
 });
 

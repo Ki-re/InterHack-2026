@@ -26,6 +26,7 @@
     "error_required": "Introdueix correu i contrasenya per iniciar sessió.",
     "error_credentials": "Correu o contrasenya incorrectes.",
     "error_busy": "Massa intents. Espera un minut i torna-ho a provar.",
+    "error_superseded": "S'ha iniciat o tancat una sessió en una altra pestanya. Torna-ho a provar.",
     "error_unreachable": "El servidor no respon. Torna-ho a provar d'aquí a un moment.",
     "signals": {
       "churn": "Risc de fuga",

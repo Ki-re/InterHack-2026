@@ -46,7 +46,7 @@ const issued = new Map<string, number | null>([
 
 /** Who a request comes from: null without a bearer the mock gave out, to the letter. */
 function caller(header: string | undefined): { agentId: number | null } | null {
-  const agentId = issued.get(header?.replace(/^Bearer /, "") ?? "");
+  const agentId = header?.startsWith("Bearer ") ? issued.get(header.slice("Bearer ".length)) : undefined;
   return agentId === undefined ? null : { agentId };
 }
 

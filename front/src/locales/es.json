@@ -26,6 +26,7 @@
     "error_required": "Introduce correo y contraseña para iniciar sesión.",
     "error_credentials": "Correo o contraseña incorrectos.",
     "error_busy": "Demasiados intentos. Espera un minuto y vuelve a intentarlo.",
+    "error_superseded": "Se ha iniciado o cerrado una sesión en otra pestaña. Vuelve a intentarlo.",
     "error_unreachable": "El servidor no responde. Vuelve a intentarlo en un momento.",
     "signals": {
       "churn": "Riesgo fuga",

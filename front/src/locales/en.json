@@ -26,6 +26,7 @@
     "error_required": "Enter email and password to log in.",
     "error_credentials": "Wrong email or password.",
     "error_busy": "Too many attempts. Wait a minute and try again.",
+    "error_superseded": "Somebody signed in or out in another tab. Try again.",
     "error_unreachable": "The server did not answer. Try again in a moment.",
     "signals": {
       "churn": "Churn risk",
