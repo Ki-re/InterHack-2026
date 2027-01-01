@@ -1,4 +1,5 @@
-from datetime import datetime, timezone
+import json
+from datetime import date, datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -174,7 +175,20 @@ async def get_regional_dashboard(session: AsyncSession, ccaa_filter: str | None 
         kpis=_calculate_kpis(all_alerts),
         regions=region_summaries,
         underperformers=underperformers[:6],
+        reference_date=_reference_date(alerts),
     )
+
+
+def _reference_date(alerts: list[RegionalAlert]) -> str | None:
+    """Latest `inference_reference_date` in the alerts' context: the date the data stops at."""
+    dates: list[date] = []
+    for alert in alerts:
+        try:
+            value = json.loads(alert.alert_context_json)["inference_reference_date"]
+            dates.append(datetime.fromisoformat(value).date())
+        except (KeyError, TypeError, ValueError):
+            continue
+    return max(dates).isoformat() if dates else None
 
 
 def _group_by(items: list, attribute: str) -> dict[int, list]:
@@ -190,6 +204,7 @@ def _build_client(client: Client, alerts: list[RegionalAlert]) -> ClientExecutio
         name=client.name,
         customer_value=client.customer_value,
         segment=client.segment,
+        cod_ccaa=_CCAA_TO_INE.get(client.comunidad_autonoma or ""),
         kpis=_calculate_kpis(alerts),
         alerts=[
             AlertExecution(
@@ -203,6 +218,8 @@ def _build_client(client: Client, alerts: list[RegionalAlert]) -> ClientExecutio
                 due_at=alert.due_at,
                 attended_at=alert.attended_at,
                 dismissed_at=alert.dismissed_at,
+                last_order_date=alert.last_order_date,
+                predicted_next_purchase=alert.predicted_next_purchase,
             )
             for alert in alerts
         ],

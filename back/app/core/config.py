@@ -2,6 +2,17 @@ from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Placeholders published in this repo; "" is what compose passes when the var is unset.
+_WEAK_JWT_SECRETS = {
+    "",
+    "change-me-in-development",
+    "cambia-esto-por-un-secreto-largo-y-aleatorio",
+}
+
+
+def jwt_secret_is_weak(secret: str) -> bool:
+    return secret in _WEAK_JWT_SECRETS or len(secret) < 32
+
 
 class Settings(BaseSettings):
     app_name: str = "InterHack API"
@@ -17,6 +28,8 @@ class Settings(BaseSettings):
     assemblyai_api_key: str = ""
     # False = AI chat / voice endpoints return canned demo responses, no paid calls.
     external_providers_enabled: bool = False
+    # Open registration would hand out tokens that unlock the paid providers.
+    registration_enabled: bool = False
 
     model_config = SettingsConfigDict(
         env_file=".env",

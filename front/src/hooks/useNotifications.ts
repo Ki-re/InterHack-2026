@@ -1,73 +1,58 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { apiRequest } from "@/api/client";
-import { useDemoMode } from "@/contexts/DemoModeContext";
 import type { Notification } from "@/types/notifications";
-
-const API_BASE_URL = import.meta.env.VITE_API_URL?.replace(/\/$/, "") ?? "http://localhost:8000";
 
 async function fetchNotifications(agentId: number): Promise<Notification[]> {
   return apiRequest<Notification[]>(`/notifications?agent_id=${agentId}`);
 }
 
-async function patchRead(notificationId: number, agentId: number): Promise<void> {
-  await fetch(`${API_BASE_URL}/notifications/${notificationId}/read?agent_id=${agentId}`, {
-    method: "PATCH",
-  });
-}
-
-async function patchReadAll(agentId: number): Promise<void> {
-  await fetch(`${API_BASE_URL}/notifications/read-all?agent_id=${agentId}`, {
-    method: "PATCH",
-  });
-}
-
+/** One delegate's notices, polled. Marking as read changes memory only: nothing is sent. */
 export function useNotifications(agentId: number | null) {
-  const { isDemoMode } = useDemoMode();
-  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [loaded, setLoaded] = useState<{ agentId: number; rows: Notification[] }>();
+  const [failedAgentId, setFailedAgentId] = useState<number | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
+  // kept apart from the rows, so that the next poll does not undo it
+  const [read, setRead] = useState<ReadonlyMap<number, string>>(new Map());
 
   useEffect(() => {
-    if (agentId === null) {
-      setNotifications([]);
-      return;
-    }
+    if (agentId === null) return;
 
     let cancelled = false;
 
     async function load() {
       try {
-        const data = await fetchNotifications(agentId!);
-        if (!cancelled) setNotifications(data);
+        const rows = await fetchNotifications(agentId!);
+        if (!cancelled) {
+          setLoaded({ agentId: agentId!, rows });
+          setFailedAgentId((prev) => (prev === agentId ? null : prev));
+        }
       } catch {
-        // non-critical
+        if (!cancelled) setFailedAgentId(agentId);
       }
     }
 
     void load();
     const interval = setInterval(load, 60_000);
     return () => { cancelled = true; clearInterval(interval); };
-  }, [agentId]);
+  }, [agentId, reloadToken]);
 
-  const unreadCount = notifications.filter((n) => n.read_at === null).length;
+  // never the previous delegate's rows
+  const rows = loaded && loaded.agentId === agentId ? loaded.rows : [];
+  const notifications = rows.map((n) => ({ ...n, read_at: n.read_at ?? read.get(n.id) ?? null }));
 
-  const markRead = useCallback(async (id: number) => {
-    if (agentId === null) return;
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, read_at: new Date().toISOString() } : n)),
-    );
-    if (!isDemoMode) {
-      await patchRead(id, agentId).catch(() => {});
-    }
-  }, [agentId, isDemoMode]);
-
-  const markAllRead = useCallback(async () => {
-    if (agentId === null) return;
+  const mark = (ids: number[]) => {
     const now = new Date().toISOString();
-    setNotifications((prev) => prev.map((n) => ({ ...n, read_at: n.read_at ?? now })));
-    if (!isDemoMode) {
-      await patchReadAll(agentId).catch(() => {});
-    }
-  }, [agentId, isDemoMode]);
+    setRead((all) => new Map([...all, ...ids.map((id) => [id, now] as const)]));
+  };
+  const markRead = (id: number) => mark([id]);
+  const markAllRead = () => mark(rows.map((n) => n.id));
+  const hasLoaded = agentId !== null && loaded?.agentId === agentId;
+  const error = agentId !== null && failedAgentId === agentId && !hasLoaded;
+  const retry = () => {
+    if (agentId !== null) setFailedAgentId((prev) => (prev === agentId ? null : prev));
+    setReloadToken((count) => count + 1);
+  };
 
-  return { notifications, unreadCount, markRead, markAllRead };
+  return { notifications, loaded: hasLoaded, error, retry, markRead, markAllRead };
 }

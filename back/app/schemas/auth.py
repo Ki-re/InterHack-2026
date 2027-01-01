@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -31,3 +32,13 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: AuthUser
+
+
+class StaffUser(AuthUser):
+    role: Literal["sales_delegate", "regional_manager"]
+    agent_id: int | None
+    name: str
+
+
+class SessionResponse(TokenResponse):
+    user: StaffUser

@@ -13,13 +13,20 @@ _ZONE_FOR_REGION_SLUG = {
 }
 
 
-async def get_agents(session: AsyncSession) -> list[AgentResponse]:
-    result = await session.execute(
+async def get_agents(
+    session: AsyncSession,
+    agent_id: int | None = None,
+) -> list[AgentResponse]:
+    query = (
         select(SalesAgent, RegionalManager, Region)
         .join(RegionalManager, SalesAgent.manager_id == RegionalManager.id)
         .join(Region, RegionalManager.region_id == Region.id)
         .order_by(SalesAgent.id)
     )
+    if agent_id is not None:
+        query = query.where(SalesAgent.id == agent_id)
+
+    result = await session.execute(query)
     rows = result.all()
 
     return [

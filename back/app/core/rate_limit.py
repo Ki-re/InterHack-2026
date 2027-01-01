@@ -1,3 +1,4 @@
+import ipaddress
 import time
 from collections import deque
 
@@ -16,7 +17,16 @@ def _client_ip(request: Request) -> str:
     # nginx appends the real peer (CF-Connecting-IP on the homelab) as the LAST
     # X-Forwarded-For entry. Earlier entries are client-supplied.
     forwarded = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
-    return forwarded or (request.client.host if request.client else "unknown")
+    raw = forwarded or (request.client.host if request.client else "unknown")
+    try:
+        addr = ipaddress.ip_address(raw)
+    except ValueError:
+        return raw
+    if isinstance(addr, ipaddress.IPv6Address):
+        if addr.ipv4_mapped:
+            return str(addr.ipv4_mapped)
+        return str(ipaddress.ip_network(f"{addr}/64", strict=False))
+    return raw
 
 
 async def rate_limit(request: Request) -> None:

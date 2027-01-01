@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import api_router
-from app.core.config import get_settings
+from app.core.config import _WEAK_JWT_SECRETS, get_settings
 
 
 @asynccontextmanager
@@ -28,14 +28,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         logger.warning("run_daily_notifications failed at startup (will retry at 09:00): %s", exc)
     yield
     scheduler.shutdown(wait=False)
-
-
-# Placeholders published in this repo; "" is what compose passes when the var is unset.
-_WEAK_JWT_SECRETS = {
-    "",
-    "change-me-in-development",
-    "cambia-esto-por-un-secreto-largo-y-aleatorio",
-}
 
 
 def create_app() -> FastAPI:

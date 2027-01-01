@@ -39,7 +39,7 @@ The solution is designed as a standalone application that can later integrate wi
 
 - **Sales Delegate Dashboard**: a table-first alert workspace for dental-clinic clients, with priority, churn risk, purchase propensity, customer value, explanation, product-family context, status tabs, attended/dismissed workflows, and action history.
 - **Regional Manager Dashboard**: an executive dashboard with KPI cards, a Spain map by commercial area/autonomous community, regional performance status, and manager -> agent -> client drill-down.
-- **AI Insight Panel**: a Gemini-backed assistant that explains each alert using the selected client context and answers the specific question asked by the user.
+- **AI Insight Panel**: the backend exposes a Gemini 2.5 Flash endpoint (switched off by default via `EXTERNAL_PROVIDERS_ENABLED=false`), while the public app builds sample answers locally from the selected alert's data.
 - **Voice and notification integrations**: backend modules for audio/voice-oriented flows and notification support, prepared for richer commercial workflows.
 - **Daily alert pipeline concept**: data ingestion, prediction, alert generation, backend loading, and frontend activation are separated so the solution can evolve from hackathon demo to production pipeline.
 
@@ -70,7 +70,7 @@ Each alert carries business-facing context: affected product family, churn type,
 - Purchase propensity model: scores capture opportunity and commercial potential from purchase history and expected demand.
 - Churn/risk signal layer: combines model scores, customer history, demand gap, recency, momentum, product-family logic, and percentile-based prioritization.
 - Explainability layer: packages model and business variables into a compact alert context that can be shown directly or passed to the assistant.
-- Gemini 2.5 Flash: used through the backend for contextual alert interpretation and question-specific explanations.
+- Gemini 2.5 Flash: exposed through the backend (`/ai/chat`) and switched off by default (`EXTERNAL_PROVIDERS_ENABLED=false`); the public app constructs sample answers locally from each alert's data.
 
 ## Product Architecture
 
@@ -98,12 +98,11 @@ React dashboards for delegates and regional managers
 
 ### Frontend
 
-- React 19, Vite, TypeScript, Tailwind CSS, shadcn-style primitives.
-- React Router for role-based dashboard routing.
-- TanStack Query for backend reads.
-- Framer Motion for subtle dashboard transitions.
-- d3-geo and topojson for the interactive Spain map.
-- Catalan and Spanish localization.
+- **React 19, Vite, TypeScript, Tailwind CSS v4**, and a self-contained design stylesheet (`front/src/styles/design.css`).
+- **React Router** for public landing, demo, login, delegate, assistant, and regional routes.
+- **TanStack Query** for backend reads.
+- **Custom SVG Spain map** (`front/src/data/spain-map.ts`) projected by autonomous community.
+- **Catalan, Spanish, and English localization** (`ca`, `es`, `en` in `front/src/locales/`).
 
 ### Integrations
 
@@ -115,12 +114,10 @@ React dashboards for delegates and regional managers
 
 ## Main User Flows
 
-1. A user selects a role on the login screen.
-2. Sales delegates enter the operational alert dashboard.
-3. Regional managers enter the regional performance dashboard.
-4. Alerts are reviewed, filtered, attended, dismissed, or reopened.
-5. The AI panel explains a selected alert in the context of the user question.
-6. Commercial interactions are persisted as event history for learning and traceability.
+1. Open `/` or `/demo` to explore the public demo in Catalan (`ca`), Spanish (`es`), or English (`en`) as either a sales delegate or regional manager — completely in browser memory with no backend calls.
+2. Or sign in at `/login` with a staff account (see [Accounts and roles](#accounts-and-roles)) for the backend-backed workspace: a sales delegate lands on `/dashboard` with their own data, a regional manager on `/regional-dashboard`. Actions and read marks there change the screen only; they are not saved.
+3. Review alerts, filter by client or churn type, record follow-ups or dismiss/reopen alerts with undo, and ask alert-context questions in `/assistant`.
+4. Drill through regional execution KPIs across regions, managers, autonomous communities, delegates, and clinics at risk on `/regional-dashboard`, `/regional-dashboard/table`, and `/regional-dashboard/clinics`.
 
 ## Running the Project
 
@@ -130,13 +127,33 @@ React dashboards for delegates and regional managers
 - PowerShell on Windows
 - Environment variables based on `.env.example`
 
+### Environment Settings
+
+Copy `.env.example` to `.env` if needed (`start.ps1` does this automatically):
+
+- `JWT_SECRET_KEY`: sign-in needs a random value of 32 characters or more; with a placeholder or a shorter one, sign-in and every data endpoint are off. `python -c "import secrets; print(secrets.token_hex(32))"` prints one.
+- `EXTERNAL_PROVIDERS_ENABLED=false` (default): AI chat and audio endpoints return canned responses without calling Gemini, ElevenLabs, or AssemblyAI. Before setting `EXTERNAL_PROVIDERS_ENABLED=true`, configure a strong random `JWT_SECRET_KEY` (at least 32 characters, not a placeholder) and review existing accounts in the `users` table.
+- `REGISTRATION_ENABLED=false` (default): keeps `POST /auth/register` closed (`403`).
+
+### Accounts and roles
+
+Who an account is comes from the staff tables: an address in `sales_agents` is that delegate, one in `regional_managers` is a regional manager. No other account can sign in or read data.
+
+Accounts are opened on the server, and passwords (8 to 128 characters) are set, with a command that asks for the password on the terminal:
+
+```powershell
+docker compose exec backend python -m scripts.create_account <staff address>   # without -T
+```
+
+Without Docker, run `python -m scripts.create_account <staff address>` in `back/`. Run it again to give an account a new password; that also ends its open sessions.
+
 ### Start
 
 ```powershell
 ./start.ps1
 ```
 
-The script checks Docker, creates `.env` from `.env.example` when missing, runs migrations when needed, and starts the Docker stack.
+The script checks Docker, creates `.env` from `.env.example` when missing, and starts the Docker stack.
 
 ### URLs
 
@@ -147,20 +164,30 @@ The script checks Docker, creates `.env` from `.env.example` when missing, runs 
 ### Useful Commands
 
 ```powershell
+# Frontend typecheck, build, and tests (hosted locally)
+cd front
+npm run typecheck
+npm run build
+npm test
+npm run test:matrix   # full 87-state x 6-size x 3-language + axe matrix
+
+# Backend test suite
+cd back
+python -m pytest -q tests
+
+# Docker Compose helpers
 docker compose up --build
 docker compose run --rm backend alembic upgrade head
-docker compose run --rm frontend npm run typecheck
-docker compose run --rm frontend npm run build
 ```
 
 ## Repository Layout
 
 ```text
-front/      React + Vite frontend
-back/       FastAPI backend, models, services, migrations
+front/      React + Vite frontend and Playwright suite
+back/       FastAPI backend, models, services, migrations, and pytest suite
 IA/         ML pipelines, generated predictions, alert CSVs, explainability work
 docs/       planning/spec artifacts
-memory/     project state used by AI agents
+memory/     project architecture, decisions, contracts, and state notes
 nginx/      production reverse proxy configuration
 scripts/    project automation
 ```
@@ -169,16 +196,21 @@ scripts/    project automation
 
 - `GET /health`
 - `GET /alerts`
+- `GET /agents`
+- `GET /notifications`
+- `PATCH /notifications/{notification_id}/read`
+- `PATCH /notifications/read-all`
 - `GET /regional-dashboard`
 - `POST /ai/chat`
-- `POST /auth/register`
+- `POST /audio/synthesize`
+- `POST /audio/transcribe`
+- `POST /auth/register` (closed unless `REGISTRATION_ENABLED=true`)
 - `POST /auth/login`
 - `GET /auth/me`
 
 ## Future Work
 
 - Connect the alert pipeline to a scheduled production data source.
-- Replace mocked frontend role auth with backend authorization.
 - Add CRM and marketing automation export hooks.
 - Add automated regression tests for alert generation and KPI aggregation.
 - Feed commercial outcomes back into model tuning and false-positive reduction.
